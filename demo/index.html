@@ -17,6 +17,14 @@
 <div class="opts">
   <label><input type="checkbox" id="follow"> Follow pointer</label>
   <label><input type="checkbox" id="bodies" checked> Suns, planets, moons</label>
+  <label>Mode
+    <select id="mode">
+      <option value="random">Our solar system, random</option>
+      <option value="journey">Journey from the Sun</option>
+      <option value="system">Whole system, orbiting</option>
+      <option value="madeup">Made-up planets</option>
+    </select>
+  </label>
 </div>
 <p>Hold the mouse or a finger down to warp. Press L for light.</p>
 <script type="module">
@@ -34,6 +42,8 @@
   let light = false;
   const resize = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
   addEventListener('resize', resize); resize();
+  document.getElementById('mode').addEventListener('change', (e) => (space.mode = e.target.value));
+  document.getElementById('mode').addEventListener('pointerdown', (e) => e.stopPropagation());
   document.getElementById('bodies').addEventListener('change', (e) => (space.showBodies = e.target.checked));
   document.getElementById('follow').addEventListener('change', (e) => (space.follow = e.target.checked));
   renderer.domElement.addEventListener('pointerdown', () => (space.throttleTarget = 1));
