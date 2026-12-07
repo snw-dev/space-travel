@@ -12,7 +12,7 @@ const space = new SpaceTravel(0.4, './textures/', { follow: true }); // cruise s
 // space.showBodies = true; // suns, planets and moons fly past
 // space.mode = "journey"; // "random" | "journey" | "system" | "madeup"
 // space.follow = false; // turn pointer steering on or off at any time
-camera.add(space.group);
+camera.add(space.group); // with bodies on, the camera's far plane must be at least 320
 // each frame: space.update(dt); throttleTarget 0..1 (1 = warp); setLight(true) for a white background
 ```
 

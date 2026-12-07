@@ -306,7 +306,8 @@ void main() {
   vUv = uv;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
-const BODY_FAR = 70;
+// Bodies start this far ahead (tiny, near the centre). The camera's far plane must reach it.
+const BODY_FAR = 300;
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 // Our solar system. Maps are NASA public-domain images in textures/planets/; Mercury and
 // Uranus have no map there, so they are drawn in the shader. Sizes are for looks, not to scale.
@@ -460,10 +461,11 @@ class Body {
   }
   update(dt, move) {
     const p = this.root.position;
-    p.z += move;
+    // Faster when far away, so the long approach still only takes a few seconds.
+    p.z += move * (1 - p.z / 40);
     this.mesh.rotation.y += this.spin * dt;
     // Fade in from the far distance, so nothing pops into view.
-    const f = Math.min(1, Math.max(0, (BODY_FAR + p.z) / (BODY_FAR * 0.35)));
+    const f = Math.min(1, Math.max(0, (BODY_FAR + p.z) / (BODY_FAR * 0.15)));
     this.uniforms.fade.value = f;
     this.ringU.fade.value = f;
     this.glowMat.opacity = f * 0.6;

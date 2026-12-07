@@ -35,7 +35,7 @@
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   document.body.append(renderer.domElement);
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 80);
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 400);
   scene.add(camera);
   const space = new SpaceTravel(CRUISE, '../textures/', { bodies: true });
   camera.add(space.group);
