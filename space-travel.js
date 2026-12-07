@@ -293,12 +293,36 @@ void main() {
 const RING_FRAG = /* glsl */ `
 uniform vec3 c1;
 uniform float fade;
+uniform float thin; // 0 = broad Saturn-style rings, 1 = a few narrow rings (Uranus)
+uniform sampler2D noise;
 varying vec2 vUv;
+float band(float r, float a, float b, float soft) {
+  return smoothstep(a - soft, a + soft, r) * (1.0 - smoothstep(b - soft, b + soft, r));
+}
 void main() {
   float r = length(vUv - 0.5) * 2.0;
-  float band = 0.55 + 0.45 * sin(r * 60.0);
-  float edge = smoothstep(0.62, 0.68, r) * (1.0 - smoothstep(0.94, 1.0, r));
-  gl_FragColor = vec4(c1, edge * band * 0.75 * fade);
+  // Fine ringlets: the noise texture read along the radius only, so it streaks into circles.
+  float fine = texture2D(noise, vec2(r * 3.0, 0.37)).r;
+  float fine2 = texture2D(noise, vec2(r * 11.0, 0.71)).r;
+  float detail = 0.65 + 0.35 * fine + 0.25 * (fine2 - 0.5);
+  float a;
+  vec3 col = c1;
+  if (thin > 0.5) {
+    a = band(r, 0.70, 0.72, 0.004) * 0.5 + band(r, 0.78, 0.795, 0.004) * 0.55
+      + band(r, 0.86, 0.87, 0.003) * 0.45 + band(r, 0.94, 0.965, 0.004) * 0.85;
+  } else {
+    float cRing = band(r, 0.63, 0.71, 0.01) * 0.25;   // faint inner ring
+    float bRing = band(r, 0.71, 0.845, 0.006) * 0.95; // bright main ring
+    float aRing = band(r, 0.872, 0.975, 0.006) * 0.7; // outer ring
+    float gap = 1.0 - band(r, 0.947, 0.953, 0.002);   // narrow gap in the outer ring
+    a = (cRing + bRing + aRing) * gap;
+    // Warmer and brighter in the main ring, cooler and dimmer inside.
+    col = mix(c1 * vec3(0.8, 0.82, 0.9), c1 * vec3(1.08, 1.0, 0.9), smoothstep(0.66, 0.8, r));
+  }
+  float alpha = clamp(a * detail, 0.0, 1.0) * fade;
+  // Gaps write no depth, so the planet shows through them.
+  if (alpha < 0.03) discard;
+  gl_FragColor = vec4(col * detail, alpha);
 }`;
 const RING_VERT = /* glsl */ `
 varying vec2 vUv;
@@ -321,7 +345,7 @@ const SOLAR = [
   { name: "mars", r: 0.75, map: "mars.jpg", rim: 0xff9a6a, rimAmt: 0.4 },
   { name: "jupiter", r: 2.6, map: "jupiter.jpg", rim: 0xffd9a8, rimAmt: 0.5 },
   { name: "saturn", r: 2.2, map: "saturn.jpg", rim: 0xffe6b0, rimAmt: 0.5, ring: 0xd8c39a, ringTilt: 0.47 },
-  { name: "uranus", r: 1.6, kind: 1, c1: 0x8fd6dc, c2: 0xb5eef0, bands: 5, rim: 0xc8ffff, rimAmt: 0.6, ring: 0x9fb7bd, ringTilt: 1.7 },
+  { name: "uranus", r: 1.6, kind: 1, c1: 0x8fd6dc, c2: 0xb5eef0, bands: 5, rim: 0xc8ffff, rimAmt: 0.6, ring: 0x9fb7bd, ringTilt: 1.7, thinRings: true },
   { name: "neptune", r: 1.5, map: "neptune.jpg", rim: 0x6f9bff, rimAmt: 0.7 },
   { name: "pluto", r: 0.35, map: "pluto.jpg", rim: 0xffffff, rimAmt: 0.15 },
 ];
@@ -397,16 +421,18 @@ class Body {
       transparent: true,
     });
     this.mesh = new THREE.Mesh(sphereGeo, this.mat);
-    this.ringU = { c1: { value: new THREE.Color() }, fade: { value: 0 } };
+    this.ringU = { c1: { value: new THREE.Color() }, fade: { value: 0 }, thin: { value: 0 }, noise: { value: noise } };
     this.ringMat = new THREE.ShaderMaterial({
       uniforms: this.ringU,
       vertexShader: RING_VERT,
       fragmentShader: RING_FRAG,
       transparent: true,
-      depthWrite: false,
+      // Writes depth so the near side of the ring covers the planet and the far side hides behind it.
       side: THREE.DoubleSide,
     });
     this.ring = new THREE.Mesh(ringGeo, this.ringMat);
+    // After the planet, so the planet hides the far side of the ring.
+    this.ring.renderOrder = 1;
     this.glowMat = new THREE.SpriteMaterial({
       map: sprite,
       blending: THREE.AdditiveBlending,
@@ -435,12 +461,14 @@ class Body {
     const tilt = p.ringTilt ?? 0;
     const kind = u.kind.value;
     if (ring != null) this.ringU.c1.value.setHex(ring);
+    this.ringU.thin.value = p.thinRings ? 1 : 0;
     this.mesh.scale.setScalar(r);
     this.glow.visible = kind === 2;
     this.glow.scale.setScalar(r * 5);
     this.ring.visible = ring != null;
     this.ring.scale.setScalar(r * 2.6);
-    this.ring.rotation.set(Math.PI / 2 - tilt + (Math.random() - 0.5) * 0.3, 0, Math.random() * Math.PI);
+    // Seen slightly from above: the near side of the ring crosses in front of the planet.
+    this.ring.rotation.set(-(Math.PI / 2 - tilt) + (Math.random() - 0.5) * 0.3, 0, Math.random() * Math.PI);
     this.spin = (Math.random() - 0.5) * 0.4;
     this.radius = r;
   }
@@ -636,7 +664,7 @@ class SpaceTravel {
     this.builtMode = want;
     if (!want) return;
     this.sphereGeo ??= new THREE.SphereGeometry(1, 48, 32);
-    this.ringGeo ??= new THREE.RingGeometry(0.6, 1, 96, 1);
+    this.ringGeo ??= new THREE.RingGeometry(0.6, 1, 256, 1);
     const make = () => {
       const b = new Body(this.bodyGroup, this.bodyTex.noise, this.bodyTex.sprite, this.ringGeo, this.sphereGeo, this.getMap, () => this.nextDef());
       this.bodies.push(b);
