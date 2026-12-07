@@ -482,14 +482,14 @@ class SpaceTravel {
    * @param options.followAngle how far it can turn, in radians (default 0.25)
    * @param options.speed overall speed multiplier (default 1)
    * @param options.bodies fly past suns, planets and moons (default false)
-   * @param options.bodyCount how many at once (default 6)
+   * @param options.bodyCount how many at once (default 3)
    * @param options.mode "random" (our solar system), "journey" (Sun outwards, in order), "system" (orbiting the Sun) or "madeup"
    */
   constructor(idleThrottle = 0, textureBase = "./textures/", options = {}) {
     /** Steer towards the pointer. Can be switched at any time. */
     this.follow = options.follow ?? false;
     this.followAngle = options.followAngle ?? 0.25;
-    this.bodyCount = options.bodyCount ?? 6;
+    this.bodyCount = options.bodyCount ?? 3;
     /** Show the suns, planets and moons. Can be switched at any time. */
     this.showBodies = options.bodies ?? false;
     this.bodies = [];
