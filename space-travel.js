@@ -623,32 +623,82 @@ function dotField(count, place) {
   });
   return new THREE.Points(geometry, material);
 }
-/** Observation deck: three depth bands drift past a side window; near stars move fastest. */
+/** Observation deck: a dense window of stars drifting right. Near stars are big soft discs that
+ * cross fast; far ones are small, slow and dimmed by depth haze. */
+const DECK_VERT = /* glsl */ `
+attribute float size;
+attribute float bright;
+varying float vBright;
+varying float vSoft;
+void main() {
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  float depth = -mv.z;
+  float px = clamp(size * 50.0 / max(depth, 0.5), 1.8, 18.0);
+  gl_PointSize = px;
+  // Depth haze: far stars fade towards the background.
+  vBright = bright * 1.7 * exp(-depth * 0.006);
+  // Big (near) stars get a softer edge, like they are slightly out of focus.
+  vSoft = clamp((px - 6.0) / 12.0, 0.0, 1.0);
+  gl_Position = projectionMatrix * mv;
+}`;
+const DECK_FRAG = /* glsl */ `
+uniform vec3 tint;
+varying float vBright;
+varying float vSoft;
+void main() {
+  float d = length(gl_PointCoord - 0.5) * 2.0;
+  if (d > 1.0) discard;
+  float edge = mix(0.15, 0.85, vSoft);
+  float disc = 1.0 - smoothstep(1.0 - edge, 1.0, d);
+  float core = exp(-d * d * 8.0) * (1.0 - vSoft);
+  gl_FragColor = vec4(tint * (disc * mix(1.0, 0.55, vSoft) + core) * vBright, 1.0);
+}`;
 function buildDeck() {
   const group = new THREE.Group();
-  const count = (globalThis.innerWidth || 1024) <= 700 ? 2200 : 3600;
-  // Each star wraps across the window at its own depth, so every band stays full on screen.
-  const span = (z) => -z * 0.8; // about the visible half-width at that depth on a wide screen
-  const field = dotField(count, () => {
-    const z = -(5 + Math.random() ** 1.4 * 180);
-    return [(Math.random() - 0.5) * 2 * span(z), (Math.random() - 0.5) * -z * 0.85, z];
+  const count = (globalThis.innerWidth || 1024) <= 700 ? 4500 : 8000;
+  const span = (z) => -z * 0.85; // a little past the visible half-width at that depth
+  const pos = new Float32Array(count * 3), size = new Float32Array(count), bright = new Float32Array(count);
+  const speed = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    // More stars far away than near (as in a real field of view): density grows with depth squared.
+    const z = -(9 + 180 * Math.cbrt(Math.random()));
+    pos.set([(Math.random() - 0.5) * 2 * span(z), (Math.random() - 0.5) * -z * 0.95, z], i * 3);
+    size[i] = 1.6 + Math.random() * 5.5;
+    bright[i] = 0.3 + Math.random() * 0.7;
+    // Near stars drift faster across the glass than far ones.
+    speed[i] = 1.5 + (189 + z) * 0.03 + Math.random() * 1.5;
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  geometry.setAttribute("size", new THREE.BufferAttribute(size, 1));
+  geometry.setAttribute("bright", new THREE.BufferAttribute(bright, 1));
+  const material = new THREE.ShaderMaterial({
+    uniforms: { tint: { value: new THREE.Color(1, 0.98, 0.95) } },
+    vertexShader: DECK_VERT,
+    fragmentShader: DECK_FRAG,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
   });
+  const field = new THREE.Points(geometry, material);
   group.add(field);
-  const pos = field.geometry.attributes.position;
   let time = 0;
   const update = (dt, rate) => {
     time += dt;
-    field.material.uniforms.time.value = time;
-    const a = pos.array;
     for (let i = 0; i < count; i++) {
-      const z = a[i * 3 + 2];
-      // Same sideways speed in the world, so near stars cross the window faster (parallax).
-      a[i * 3] -= 6 * dt * rate;
-      if (a[i * 3] < -span(z)) a[i * 3] += 2 * span(z);
+      const z = pos[i * 3 + 2];
+      pos[i * 3] += speed[i] * dt * rate;
+      if (pos[i * 3] > span(z)) {
+        pos[i * 3] = -span(z);
+        pos[i * 3 + 1] = (Math.random() - 0.5) * -z * 0.95;
+      }
     }
-    pos.needsUpdate = true;
+    geometry.attributes.position.needsUpdate = true;
+    // The ship rocks very gently.
+    group.position.y = Math.sin(time * 0.12) * 1.2;
+    group.rotation.z = Math.sin(time * 0.08) * 0.006;
   };
-  return { group, update, dispose: () => { field.geometry.dispose(); field.material.dispose(); } };
+  return { group, update, dispose: () => { geometry.dispose(); material.dispose(); } };
 }
 /** Light speed: streaks that fan out from the centre, brightest at the head, fading to the tail. */
 function buildLightspeed() {
