@@ -252,11 +252,14 @@ class SpaceTravel {
    * @param textureBase folder holding the textures
    * @param options.follow steer the tunnel towards the mouse or finger (default false)
    * @param options.followAngle how far it can turn, in radians (default 0.25)
+   * @param options.speed overall speed multiplier (default 1)
    */
   constructor(idleThrottle = 0, textureBase = "./textures/", options = {}) {
     /** Steer towards the pointer. Can be switched at any time. */
     this.follow = options.follow ?? false;
     this.followAngle = options.followAngle ?? 0.25;
+    /** Overall speed multiplier (1 = normal). */
+    this.speed = options.speed ?? 1;
     this.pointer = { x: 0, y: 0 };
     this.onPointerMove = (e) => {
       this.pointer.x = (e.clientX / innerWidth) * 2 - 1;
@@ -378,11 +381,11 @@ class SpaceTravel {
     const s = this.starUniforms;
     s.throttle.value = t;
     s.globalOpacity.value = this.opacity;
-    s.distance.value += dt * remap(t, 0, 1, ...STAR_SPEED);
+    s.distance.value += dt * this.speed * remap(t, 0, 1, ...STAR_SPEED);
     for (const { u, n } of this.nebulae) {
       u.throttle.value = t;
       u.globalOpacity.value = this.opacity;
-      u.distance.value += dt * remap(t, 0, 1, ...n.speed);
+      u.distance.value += dt * this.speed * remap(t, 0, 1, ...n.speed);
       u.rotationDistance.value += THREE.MathUtils.degToRad(dt * remap(t, 0, 1, ...n.rotation));
     }
   }
