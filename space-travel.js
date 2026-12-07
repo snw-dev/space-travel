@@ -671,14 +671,17 @@ void main() {
 }`;
 function buildDeck() {
   const group = new THREE.Group();
-  const count = (globalThis.innerWidth || 1024) <= 700 ? 4500 : 8000;
-  const span = (z) => -z * 0.85; // a little past the visible half-width at that depth
+  // The field covers more than the straight-ahead view, so turning with "follow pointer"
+  // (up to about 14 degrees) never shows an empty edge. More stars keep the same density.
+  const count = (globalThis.innerWidth || 1024) <= 700 ? 9000 : 17000;
+  const span = (z) => -z * 1.2; // half-width at that depth
+  const tall = 0.8; // half-height, as a fraction of depth
   const pos = new Float32Array(count * 3), size = new Float32Array(count), bright = new Float32Array(count);
   const speed = new Float32Array(count);
   for (let i = 0; i < count; i++) {
     // More stars far away than near (as in a real field of view): density grows with depth squared.
     const z = -(9 + 180 * Math.cbrt(Math.random()));
-    pos.set([(Math.random() - 0.5) * 2 * span(z), (Math.random() - 0.5) * -z * 0.95, z], i * 3);
+    pos.set([(Math.random() - 0.5) * 2 * span(z), (Math.random() - 0.5) * 2 * -z * tall, z], i * 3);
     size[i] = 1.6 + Math.random() * 5.5;
     bright[i] = 0.3 + Math.random() * 0.7;
     // Near stars drift faster across the glass than far ones.
@@ -706,7 +709,7 @@ function buildDeck() {
       pos[i * 3] += speed[i] * dt * rate;
       if (pos[i * 3] > span(z)) {
         pos[i * 3] = -span(z);
-        pos[i * 3 + 1] = (Math.random() - 0.5) * -z * 0.95;
+        pos[i * 3 + 1] = (Math.random() - 0.5) * 2 * -z * tall;
       }
     }
     geometry.attributes.position.needsUpdate = true;
