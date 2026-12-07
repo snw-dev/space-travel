@@ -39,7 +39,7 @@
   </label>
   <output id="date"></output>
 </div>
-<p>Hold the mouse or a finger down to warp. Press L for light.<br><small>Planet textures in part by <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a> (CC BY 4.0).</small></p>
+<p>Hold the mouse or a finger down to warp. Press L for light.<br><small id="credit">Planet textures in part by <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a> (CC BY 4.0).</small></p>
 <script type="module">
   import * as THREE from 'three';
   import { SpaceTravel } from '../space-travel.js';
@@ -64,8 +64,13 @@
   space.timeScale = Number(time.value);
   space.showBodies = document.getElementById('bodies').checked;
   space.follow = document.getElementById('follow').checked;
+  // The texture credit only shows while those textures are in use.
+  const credit = document.getElementById('credit');
+  const syncCredit = () => (credit.hidden = !space.showBodies || space.mode === 'madeup');
+  syncCredit();
   const dateOut = document.getElementById('date');
   setInterval(() => {
+    syncCredit();
     dateOut.textContent = space.mode === 'system' ? space.date.toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : '';
   }, 100);
   document.getElementById('mode').addEventListener('change', (e) => (space.mode = e.target.value));
