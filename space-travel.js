@@ -322,11 +322,8 @@ const SOLAR = [
   { name: "neptune", r: 1.5, map: "neptune.jpg", rim: 0x6f9bff, rimAmt: 0.7 },
   { name: "pluto", r: 0.35, map: "pluto.jpg", rim: 0xffffff, rimAmt: 0.15 },
 ];
-const SUN_COLOURS = [
-  [0xff7a1a, 0xffe08a, 0xffb347],
-  [0x6fa8ff, 0xffffff, 0x9cc8ff],
-  [0xff3d2e, 0xffb070, 0xff6a4d],
-];
+// The Sun: drawn in the shader (core, surface, corona).
+const SUN = [0xff7a1a, 0xffe08a, 0xffb347];
 /** Soft round glow that fades fully to nothing at the edge (no square corners). */
 function glowTexture() {
   const size = 128;
@@ -392,7 +389,7 @@ class Body {
     u.useMap.value = 0;
     let r, ring = null, tilt = 0;
     if (Math.random() < 0.12) {
-      const [a, b, rim] = pick(SUN_COLOURS);
+      const [a, b, rim] = SUN;
       u.kind.value = 2;
       u.bands.value = 4 + Math.random() * 14;
       u.c1.value.setHex(a); u.c2.value.setHex(b); u.rimColor.value.setHex(rim);
