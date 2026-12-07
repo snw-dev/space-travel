@@ -246,6 +246,170 @@ function starGeometry(rand) {
   g.setIndex(index);
   return g;
 }
+
+// ---- Bodies: suns, planets and moons that fly past (option `bodies`). ----
+const BODY_VERT = /* glsl */ `
+varying vec3 vN;
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  vN = normalize(normalMatrix * normal);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const BODY_FRAG = /* glsl */ `
+uniform sampler2D noise;
+uniform vec3 c1;
+uniform vec3 c2;
+uniform vec3 rimColor;
+uniform float kind; // 0 moon, 1 planet, 2 sun
+uniform float bands;
+uniform float seed;
+uniform float fade;
+varying vec3 vN;
+varying vec2 vUv;
+void main() {
+  vec3 n = normalize(vN);
+  float a = texture2D(noise, vUv * vec2(2.0, 1.0) + seed).r;
+  float b = texture2D(noise, vUv * vec2(6.0, 3.0) - seed).r;
+  vec3 col;
+  if (kind < 0.5) {
+    col = mix(c1, c2, smoothstep(0.3, 0.7, a * 0.6 + b * 0.4));
+  } else {
+    col = mix(c1, c2, 0.5 + 0.5 * sin(vUv.y * bands + a * 4.0 + b));
+  }
+  float rim = pow(1.0 - max(n.z, 0.0), 3.0);
+  if (kind > 1.5) {
+    col = col * (1.3 + b * 0.4) + rimColor * rim;
+  } else {
+    float lit = max(dot(n, normalize(vec3(-0.6, 0.5, 0.6))), 0.0);
+    col = col * (0.06 + 0.94 * lit) + rimColor * rim * (kind > 0.5 ? 0.8 : 0.15);
+  }
+  gl_FragColor = vec4(col, fade);
+}`;
+const RING_FRAG = /* glsl */ `
+uniform vec3 c1;
+uniform float fade;
+varying vec2 vUv;
+void main() {
+  float r = length(vUv - 0.5) * 2.0;
+  float band = 0.55 + 0.45 * sin(r * 60.0);
+  float edge = smoothstep(0.62, 0.68, r) * (1.0 - smoothstep(0.94, 1.0, r));
+  gl_FragColor = vec4(c1, edge * band * 0.75 * fade);
+}`;
+const RING_VERT = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const BODY_FAR = 70;
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
+const PLANET_COLOURS = [
+  [0xc98a4b, 0xf1d3a1, 0xffd9a0], // desert
+  [0x2f6fd6, 0x9fd3ff, 0x7fc4ff], // ocean
+  [0x7a3fb8, 0xe0a6ff, 0xc58cff], // violet gas giant
+  [0x2e8f6b, 0xb6f0c8, 0x9cf2d0], // green
+  [0xb8442f, 0xf4a07a, 0xff9a7a], // rust
+];
+const SUN_COLOURS = [
+  [0xff7a1a, 0xffe08a, 0xffb347],
+  [0x6fa8ff, 0xffffff, 0x9cc8ff],
+  [0xff3d2e, 0xffb070, 0xff6a4d],
+];
+class Body {
+  constructor(parent, noise, sprite, ringGeo, sphereGeo) {
+    this.root = new THREE.Group();
+    this.uniforms = {
+      noise: { value: noise },
+      c1: { value: new THREE.Color() },
+      c2: { value: new THREE.Color() },
+      rimColor: { value: new THREE.Color() },
+      kind: { value: 0 },
+      bands: { value: 8 },
+      seed: { value: 0 },
+      fade: { value: 0 },
+    };
+    this.mat = new THREE.ShaderMaterial({
+      uniforms: this.uniforms,
+      vertexShader: BODY_VERT,
+      fragmentShader: BODY_FRAG,
+      transparent: true,
+    });
+    this.mesh = new THREE.Mesh(sphereGeo, this.mat);
+    this.ringU = { c1: { value: new THREE.Color() }, fade: { value: 0 } };
+    this.ringMat = new THREE.ShaderMaterial({
+      uniforms: this.ringU,
+      vertexShader: RING_VERT,
+      fragmentShader: RING_FRAG,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.ring = new THREE.Mesh(ringGeo, this.ringMat);
+    this.glowMat = new THREE.SpriteMaterial({
+      map: sprite,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      transparent: true,
+    });
+    this.glow = new THREE.Sprite(this.glowMat);
+    this.root.add(this.glow, this.mesh, this.ring);
+    parent.add(this.root);
+  }
+  /** New random body somewhere ahead. `z` lets the first batch start spread out. */
+  spawn(z = -BODY_FAR) {
+    const roll = Math.random();
+    const kind = roll < 0.15 ? 2 : roll < 0.6 ? 1 : 0;
+    const u = this.uniforms;
+    u.kind.value = kind;
+    u.seed.value = Math.random();
+    u.bands.value = 4 + Math.random() * 14;
+    let r;
+    if (kind === 2) {
+      const [a, b, rim] = pick(SUN_COLOURS);
+      u.c1.value.setHex(a); u.c2.value.setHex(b); u.rimColor.value.setHex(rim);
+      this.glowMat.color.setHex(rim);
+      r = 2 + Math.random() * 2.5;
+    } else if (kind === 1) {
+      const [a, b, rim] = pick(PLANET_COLOURS);
+      u.c1.value.setHex(a); u.c2.value.setHex(b); u.rimColor.value.setHex(rim);
+      this.ringU.c1.value.setHex(b);
+      r = 0.9 + Math.random() * 2.2;
+    } else {
+      const g = 0.35 + Math.random() * 0.25;
+      u.c1.value.setRGB(g * 0.55, g * 0.55, g * 0.6); u.c2.value.setRGB(g * 1.6, g * 1.55, g * 1.5);
+      u.rimColor.value.setRGB(1, 1, 1);
+      r = 0.25 + Math.random() * 0.6;
+    }
+    this.mesh.scale.setScalar(r);
+    this.glow.visible = kind === 2;
+    this.glow.scale.setScalar(r * 5);
+    this.ring.visible = kind === 1 && Math.random() < 0.45;
+    this.ring.scale.setScalar(r * 2.6);
+    this.ring.rotation.set(1.1 + Math.random() * 0.5, Math.random() * 0.6, Math.random() * Math.PI);
+    this.spin = (Math.random() - 0.5) * 0.4;
+    // Off to one side of the flight path, never straight at the camera.
+    const ang = Math.random() * Math.PI * 2;
+    const dist = r + 3 + Math.random() * 12;
+    this.root.position.set(Math.cos(ang) * dist, Math.sin(ang) * dist * 0.7, z);
+    this.radius = r;
+  }
+  update(dt, move) {
+    const p = this.root.position;
+    p.z += move;
+    this.mesh.rotation.y += this.spin * dt;
+    // Fade in from the far distance, so nothing pops into view.
+    const f = Math.min(1, Math.max(0, (BODY_FAR + p.z) / (BODY_FAR * 0.35)));
+    this.uniforms.fade.value = f;
+    this.ringU.fade.value = f;
+    this.glowMat.opacity = f * 0.9;
+    if (p.z > this.radius * 3 + 2) this.spawn();
+  }
+  dispose() {
+    this.mat.dispose(); this.ringMat.dispose(); this.glowMat.dispose();
+  }
+}
+
 class SpaceTravel {
   /**
    * @param idleThrottle cruise speed, 0 (still) to 1 (warp)
@@ -253,11 +417,17 @@ class SpaceTravel {
    * @param options.follow steer the tunnel towards the mouse or finger (default false)
    * @param options.followAngle how far it can turn, in radians (default 0.25)
    * @param options.speed overall speed multiplier (default 1)
+   * @param options.bodies fly past suns, planets and moons (default false)
+   * @param options.bodyCount how many at once (default 6)
    */
   constructor(idleThrottle = 0, textureBase = "./textures/", options = {}) {
     /** Steer towards the pointer. Can be switched at any time. */
     this.follow = options.follow ?? false;
     this.followAngle = options.followAngle ?? 0.25;
+    this.bodyCount = options.bodyCount ?? 6;
+    /** Show the suns, planets and moons. Can be switched at any time. */
+    this.showBodies = options.bodies ?? false;
+    this.bodies = [];
     /** Overall speed multiplier (1 = normal). */
     this.speed = options.speed ?? 1;
     this.pointer = { x: 0, y: 0 };
@@ -360,6 +530,10 @@ class SpaceTravel {
     starMesh.frustumCulled = false;
     starMesh.renderOrder = -5;
     this.group.add(starMesh);
+    // Bodies fly in their own group, drawn after the tunnel; built on first use.
+    this.bodyGroup = new THREE.Group();
+    this.group.add(this.bodyGroup);
+    this.bodyTex = { noise: tex("noise.jpg", true), sprite: tex("particle-sprite.png") };
     this.disposables.push(stars, starMat);
   }
   /** Light theme: stars switch from additive glow (invisible on white) to normal blending. */
@@ -367,6 +541,20 @@ class SpaceTravel {
     this.starUniforms.light.value = light ? 1 : 0;
     this.starMat.blendDst = light ? THREE.OneMinusSrcAlphaFactor : THREE.OneFactor;
     for (const { u } of this.nebulae) u.boost.value = light ? 3 : 1;
+  }
+  syncBodies() {
+    if (this.showBodies && !this.bodies.length) {
+      this.sphereGeo ??= new THREE.SphereGeometry(1, 48, 32);
+      this.ringGeo ??= new THREE.RingGeometry(0.6, 1, 96, 1);
+      for (let i = 0; i < this.bodyCount; i++) {
+        const b = new Body(this.bodyGroup, this.bodyTex.noise, this.bodyTex.sprite, this.ringGeo, this.sphereGeo);
+        b.spawn(-BODY_FAR * ((i + 1) / this.bodyCount));
+        this.bodies.push(b);
+      }
+    } else if (!this.showBodies && this.bodies.length) {
+      this.bodies.forEach((b) => { b.root.removeFromParent(); b.dispose(); });
+      this.bodies = [];
+    }
   }
   update(dt) {
     const ease = (f) => 1 - Math.pow(1 - f, dt * 60);
@@ -378,6 +566,9 @@ class SpaceTravel {
     this.throttle += (this.throttleTarget - this.throttle) * ease(0.035);
     this.opacity += (1 - this.opacity) * ease(0.016);
     const t = this.throttle;
+    this.syncBodies();
+    const move = dt * this.speed * (1.5 + 55 * t * t);
+    for (const b of this.bodies) b.update(dt, move);
     const s = this.starUniforms;
     s.throttle.value = t;
     s.globalOpacity.value = this.opacity;
@@ -390,6 +581,10 @@ class SpaceTravel {
     }
   }
   dispose() {
+    this.showBodies = false;
+    this.syncBodies();
+    this.sphereGeo?.dispose();
+    this.ringGeo?.dispose();
     removeEventListener("pointermove", this.onPointerMove);
     this.group.removeFromParent();
     this.disposables.forEach((d) => d.dispose());

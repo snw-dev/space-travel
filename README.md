@@ -9,6 +9,7 @@ import { SpaceTravel } from './space-travel.js';
 const space = new SpaceTravel(0.4, './textures/', { follow: true }); // cruise speed, texture folder, options
 // space.speed = 2;      // overall speed multiplier
 // space.throttleTarget = 0.6; // cruise level, 0..1
+// space.showBodies = true; // suns, planets and moons fly past
 // space.follow = false; // turn pointer steering on or off at any time
 camera.add(space.group);
 // each frame: space.update(dt); throttleTarget 0..1 (1 = warp); setLight(true) for a white background
