@@ -2,7 +2,7 @@
 
 A space backdrop for three.js, with three styles: a star tunnel, light-speed streaks and an observation deck. Hold the pointer to warp. Optional extras: the planets of our solar system (flying past, a journey out from the Sun, or the whole system orbiting in its real positions for the current date) and a real Milky Way sky.
 
-**Live demo:** https://snw-dev.github.io/space-travel/demo/ (also at https://snw.com.au/demos/space-travel)
+**Live demo:** https://snw.com.au/demos/space-travel
 
 Run locally: `npm start`, then http://localhost:3000/demo/. It needs a server; opening the file directly will not load.
 
