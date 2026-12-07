@@ -534,9 +534,11 @@ class Body {
     this.setup(this.nextDef(), true, FLY_SCALE);
     const r = this.radius;
     // Off to one side of the flight path, never straight at the camera.
-    const ang = Math.random() * Math.PI * 2;
-    const dist = r + 3 + Math.random() * 12;
-    this.root.position.set(Math.cos(ang) * dist, Math.sin(ang) * dist * 0.7, z);
+    // Mostly to the left or right (screens are wide), only a little above or below.
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const dist = r + 2.5 + Math.random() * 6.5;
+    const lift = (Math.random() - 0.5) * 0.8; // about ±23 degrees from the horizontal
+    this.root.position.set(side * Math.cos(lift) * dist, Math.sin(lift) * dist, z);
     this.radius = r;
     // Start invisible: otherwise the old body's fade shows the new one for a frame (flash).
     this.uniforms.fade.value = this.ringU.fade.value = this.glowMat.opacity = 0;
