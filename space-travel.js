@@ -1,0 +1,376 @@
+var __defProp = Object.defineProperty;
+var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
+import * as THREE from "three";
+const remap = (v, a, b, c, d) => c + (d - c) * (v - a) / (b - a);
+const raw = (hex) => new THREE.Color().setHex(hex, THREE.LinearSRGBColorSpace);
+const STAR_VERT = (
+  /* glsl */
+  `
+attribute float corner;
+attribute float colorMix;
+varying vec2 vUv;
+varying vec3 vColor;
+uniform float globalOpacity;
+uniform sampler2D noise;
+uniform vec3 box;
+uniform vec3 color1;
+uniform vec3 color2;
+uniform vec2 thickness;
+uniform vec2 rayLength;
+uniform vec2 stretch;
+uniform float shakeSpeedFactor;
+uniform float shakeStrengthFactor;
+uniform float throttle;
+uniform float distance;
+
+float remap(float v, float a, float b, float c, float d) {
+  return c + (d - c) * (v - a) / (b - a);
+}
+
+vec2 rotate(vec2 v, float a) {
+  float s = sin(a);
+  float c = cos(a);
+  return mat2(c, -s, s, c) * v;
+}
+
+void main() {
+  vUv = uv;
+  vColor = mix(color1, color2, colorMix);
+
+  // Stars wrap around inside the box as the distance travelled grows.
+  vec3 pos = position;
+  pos.z += distance;
+  pos = mod(pos, box) - box / 2.0;
+  pos.z -= box.z / 2.0;
+
+  vec4 viewOrigin = modelViewMatrix * vec4(pos, 1.0);
+  float depth = -viewOrigin.z;
+  float sizeFactor = clamp(remap(depth, box.z, box.z * 0.925, 0.0, globalOpacity), 0.0, globalOpacity);
+  float ray = mix(rayLength.x, rayLength.y, throttle);
+  float stretchFactor = mix(stretch.x, stretch.y, throttle);
+
+  // Stretch along the travel axis: corners 0/2 away from the camera, 1/3 towards it. (The
+  // original works in a frame where the camera is turned 180 degrees: its z and x are flipped.)
+  float along = ray * stretchFactor * sizeFactor;
+  pos.z += (corner == 0.0 || corner == 2.0) ? -along : along;
+  vec4 viewPosition = modelViewMatrix * vec4(pos, 1.0);
+
+  float size = 0.1 * sizeFactor;
+  float verticalStretch = mix(size, mix(thickness.x, thickness.y, throttle), stretchFactor);
+  float angle = atan(-viewOrigin.y, viewOrigin.x);
+  vec2 c = vec2(corner == 1.0 || corner == 3.0 ? size : -size, corner >= 2.0 ? verticalStretch : -verticalStretch);
+  viewPosition.xy += rotate(c, angle);
+
+  // Camera shake grows with throttle.
+  float shakeSpeed = shakeSpeedFactor * throttle;
+  vec2 shake = vec2(
+    texture2D(noise, vec2(distance * shakeSpeed, 0.0)).r,
+    texture2D(noise, vec2(distance * shakeSpeed, 0.5)).r
+  ) * 2.0 - 1.0;
+  vec4 p = projectionMatrix * viewPosition;
+  p.xy += shake * shakeStrengthFactor * throttle * p.w;
+  gl_Position = p;
+}
+`
+);
+const STAR_FRAG = (
+  /* glsl */
+  `
+varying vec2 vUv;
+varying vec3 vColor;
+uniform sampler2D map;
+uniform float light;
+void main() {
+  float t = texture2D(map, vUv).r;
+  // Dark: additive, white-hot cores. Light: plain alpha blend in the star's own colour.
+  gl_FragColor = vec4(mix(mix(vColor, vec3(1.0), t), vColor * 0.75, light), min(1.0, t * (1.0 + light)));
+}
+`
+);
+const NEBULA_VERT = (
+  /* glsl */
+  `
+varying vec2 vUv1;
+varying vec2 vUv2;
+varying vec2 vUv3;
+varying float vDepth;
+uniform float throttle;
+uniform vec4 offsetRepeatMin;
+uniform vec4 offsetRepeatMax;
+uniform float distance;
+uniform float rotationDistance;
+
+vec2 rotate(vec2 v, float a) {
+  float s = sin(a);
+  float c = cos(a);
+  return mat2(c, -s, s, c) * v;
+}
+
+void main() {
+  vec4 o = mix(offsetRepeatMin, offsetRepeatMax, throttle);
+  vUv1 = uv * o.zw + o.xy * distance * 2.0;
+  vUv2 = uv * o.zw * vec2(0.5, 1.0) + o.xy * distance * 0.5;
+  vUv3 = uv * o.zw * vec2(2.0, 1.0) + o.xy * distance * 8.0;
+  vec4 view = modelViewMatrix * vec4(position, 1.0);
+  view.xy = rotate(view.xy, rotationDistance);
+  vDepth = view.z;
+  gl_Position = projectionMatrix * view;
+}
+`
+);
+const NEBULA_FRAG = (
+  /* glsl */
+  `
+varying vec2 vUv1;
+varying vec2 vUv2;
+varying vec2 vUv3;
+varying float vDepth;
+uniform float throttle;
+uniform vec3 colorMin;
+uniform vec3 colorMax;
+uniform vec2 opacity;
+uniform float globalOpacity;
+uniform sampler2D map;
+uniform float fallOffDistance;
+uniform float boost;
+
+float linearTosRGB(float c) {
+  if (c >= 1.0) return 1.0;
+  float s1 = sqrt(c);
+  float s2 = sqrt(s1);
+  float s3 = sqrt(s2);
+  return 0.662002687 * s1 + 0.684122060 * s2 - 0.323583601 * s3 - 0.0225411470 * c;
+}
+
+void main() {
+  float a = texture2D(map, vUv1).r * texture2D(map, vUv2).r * texture2D(map, vUv3).r * 4.0;
+  a = linearTosRGB(mix(opacity.x, opacity.y, throttle) * globalOpacity * a) * boost;
+  a *= clamp(1.0 - vDepth / fallOffDistance, 0.0, 1.0);
+  gl_FragColor = vec4(mix(colorMin, colorMax, throttle), a);
+}
+`
+);
+const NEBULAE = [
+  {
+    texture: "clouds1.jpg",
+    color: 16711746,
+    opacity: [0.05, 0.2],
+    speed: [25e-4, 0.175],
+    repeat: [
+      [1, 1],
+      [0.33, 1]
+    ],
+    fallOff: -8,
+    rotation: [1, 30]
+  },
+  {
+    texture: "noise3.jpg",
+    color: 2513405,
+    opacity: [0.05, 0.25],
+    speed: [3e-3, 0.075],
+    repeat: [
+      [0.5, 1],
+      [0.25, 1]
+    ],
+    fallOff: -6,
+    rotation: [0.5, 25]
+  },
+  {
+    texture: "noise3.jpg",
+    color: 8716527,
+    opacity: [0.02, 0.25],
+    speed: [2e-3, 0.1125],
+    repeat: [
+      [0.75, 1],
+      [0.35, 1]
+    ],
+    fallOff: -6,
+    rotation: [1.09, 31]
+  }
+];
+const STAR_COUNT = 1500;
+const BOX = 40;
+const STAR_SPEED = [0.5, 60];
+function hornGeometry() {
+  const seg = 32;
+  const rows = [];
+  for (let k = 0; k <= 12; k++)
+    rows.push([4 - k * (8 / 12), 0.028 + k * ((1 - 0.028) / 12), 1 - k / 12]);
+  rows.push([-5.778, 4.09, 0]);
+  const pos = [];
+  const uv = [];
+  const index = [];
+  rows.forEach(([y, r, u]) => {
+    for (let i = 0; i <= seg; i++) {
+      const a = -Math.PI / 2 + i / seg * Math.PI * 2;
+      pos.push(Math.cos(a) * r, y, Math.sin(a) * r);
+      uv.push(u, 1 - i / seg);
+    }
+  });
+  for (let k = 0; k < rows.length - 1; k++) {
+    for (let i = 0; i < seg; i++) {
+      const a = k * (seg + 1) + i;
+      const b = a + seg + 1;
+      index.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  return g;
+}
+function starGeometry(rand) {
+  const pos = new Float32Array(STAR_COUNT * 12);
+  const uv = new Float32Array(STAR_COUNT * 8);
+  const corner = new Float32Array(STAR_COUNT * 4);
+  const mix = new Float32Array(STAR_COUNT * 4);
+  const index = [];
+  for (let i = 0; i < STAR_COUNT; i++) {
+    const x = (rand() - 0.5) * BOX;
+    const y = (rand() - 0.5) * BOX;
+    const z = (rand() - 0.5) * BOX;
+    for (let c = 0; c < 4; c++) pos.set([x, y, z], i * 12 + c * 3);
+    uv.set([0, 1, 1, 1, 0, 0, 1, 0], i * 8);
+    corner.set([0, 1, 2, 3], i * 4);
+    mix.fill(rand(), i * 4, i * 4 + 4);
+    const f = i * 4;
+    index.push(f, f + 1, f + 2, f + 1, f + 3, f + 2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  g.setAttribute("corner", new THREE.BufferAttribute(corner, 1));
+  g.setAttribute("colorMix", new THREE.BufferAttribute(mix, 1));
+  g.setIndex(index);
+  return g;
+}
+class SpaceTravel {
+  constructor(idleThrottle = 0, textureBase = "./textures/") {
+    __publicField(this, "group", new THREE.Group());
+    /** 0..1; eased towards `throttleTarget`. */
+    __publicField(this, "throttle", 0);
+    __publicField(this, "throttleTarget", 0);
+    __publicField(this, "opacity", 0);
+    __publicField(this, "starUniforms");
+    __publicField(this, "nebulae", []);
+    __publicField(this, "disposables", []);
+    __publicField(this, "starMat");
+    this.throttle = this.throttleTarget = idleThrottle;
+    const loader = new THREE.TextureLoader();
+    const tex = (file, repeat = false) => {
+      const t = loader.load(textureBase + file);
+      if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      this.disposables.push(t);
+      return t;
+    };
+    let seed = 1234567;
+    const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    const base = {
+      depthTest: false,
+      depthWrite: false,
+      transparent: false,
+      side: THREE.DoubleSide
+    };
+    const horn = hornGeometry();
+    this.disposables.push(horn);
+    const textures = /* @__PURE__ */ new Map();
+    NEBULAE.forEach((n, i) => {
+      const map = textures.get(n.texture) ?? tex(n.texture, true);
+      textures.set(n.texture, map);
+      const u = {
+        globalOpacity: { value: 0 },
+        map: { value: map },
+        colorMin: { value: raw(n.color) },
+        colorMax: { value: raw(n.color) },
+        opacity: { value: new THREE.Vector2(...n.opacity) },
+        offsetRepeatMin: { value: new THREE.Vector4(1, 0, ...n.repeat[0]) },
+        offsetRepeatMax: { value: new THREE.Vector4(1, 0, ...n.repeat[1]) },
+        fallOffDistance: { value: n.fallOff },
+        throttle: { value: 0 },
+        distance: { value: 0 },
+        rotationDistance: { value: 0 },
+        boost: { value: 1 }
+      };
+      const mat = new THREE.ShaderMaterial({
+        ...base,
+        vertexShader: NEBULA_VERT,
+        fragmentShader: NEBULA_FRAG,
+        uniforms: u,
+        blending: THREE.CustomBlending,
+        blendSrc: THREE.SrcAlphaFactor,
+        blendDst: THREE.OneMinusSrcAlphaFactor
+      });
+      const mesh = new THREE.Mesh(horn, mat);
+      mesh.rotation.set(Math.PI / 2, 0, -Math.PI, "YXZ");
+      mesh.scale.set(2, 1, 2);
+      mesh.position.z = -5;
+      mesh.renderOrder = -10 + i;
+      mesh.frustumCulled = false;
+      this.group.add(mesh);
+      this.nebulae.push({ u, n });
+      this.disposables.push(mat);
+    });
+    const stars = starGeometry(rand);
+    this.starUniforms = {
+      globalOpacity: { value: 0 },
+      map: { value: tex("particle-sprite.png") },
+      noise: { value: tex("noise.jpg", true) },
+      box: { value: new THREE.Vector3(BOX, BOX, BOX) },
+      color1: { value: raw(3172607) },
+      color2: { value: raw(15945620) },
+      thickness: { value: new THREE.Vector2(0.035, 0.06) },
+      rayLength: { value: new THREE.Vector2(0.1, 2.5) },
+      stretch: { value: new THREE.Vector2(0, 1.5) },
+      shakeSpeedFactor: { value: 1e-3 },
+      shakeStrengthFactor: { value: 35e-4 },
+      throttle: { value: 0 },
+      distance: { value: 0 },
+      light: { value: 0 }
+    };
+    const starMat = this.starMat = new THREE.ShaderMaterial({
+      ...base,
+      vertexShader: STAR_VERT,
+      fragmentShader: STAR_FRAG,
+      uniforms: this.starUniforms,
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.SrcAlphaFactor,
+      blendDst: THREE.OneFactor
+    });
+    const starMesh = new THREE.Mesh(stars, starMat);
+    starMesh.frustumCulled = false;
+    starMesh.renderOrder = -5;
+    this.group.add(starMesh);
+    this.disposables.push(stars, starMat);
+  }
+  /** Light theme: stars switch from additive glow (invisible on white) to normal blending. */
+  setLight(light) {
+    this.starUniforms.light.value = light ? 1 : 0;
+    this.starMat.blendDst = light ? THREE.OneMinusSrcAlphaFactor : THREE.OneFactor;
+    for (const { u } of this.nebulae) u.boost.value = light ? 3 : 1;
+  }
+  update(dt) {
+    const ease = (f) => 1 - Math.pow(1 - f, dt * 60);
+    this.throttle += (this.throttleTarget - this.throttle) * ease(0.035);
+    this.opacity += (1 - this.opacity) * ease(0.016);
+    const t = this.throttle;
+    const s = this.starUniforms;
+    s.throttle.value = t;
+    s.globalOpacity.value = this.opacity;
+    s.distance.value += dt * remap(t, 0, 1, ...STAR_SPEED);
+    for (const { u, n } of this.nebulae) {
+      u.throttle.value = t;
+      u.globalOpacity.value = this.opacity;
+      u.distance.value += dt * remap(t, 0, 1, ...n.speed);
+      u.rotationDistance.value += THREE.MathUtils.degToRad(dt * remap(t, 0, 1, ...n.rotation));
+    }
+  }
+  dispose() {
+    this.group.removeFromParent();
+    this.disposables.forEach((d) => d.dispose());
+  }
+}
+export {
+  SpaceTravel
+};
