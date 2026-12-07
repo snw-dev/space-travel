@@ -6,3 +6,4 @@
 - Owner: keep replies short, quota-limited. Git: branch -> PR -> "Seen" comment -> squash merge; never push to main directly; no AI attribution. Never commit secrets.
 - Status (2026-12-07): initial copy, not on GitHub yet.
 - Planet maps in `textures/planets/`: NASA public domain at 2048x1024 for Earth (Blue Marble NG + bathymetry), Mars (Viking MDIM2.1), Mercury (MESSENGER MD3), Jupiter (Cassini PIA07782), Moon (SVS CGI Moon Kit), Pluto (NASA-3D-Resources). Sun, Venus, Saturn + saturn-ring.png, Uranus, Neptune are Solar System Scope 2k, CC BY 4.0: the owner accepted the credit, which MUST stay in README.md and on every demo page. Catalogue: `SOLAR` in space-travel.js.
+- `textures/sky.jpg`: NASA SVS Deep Star Maps 2020 (public domain), 4k EXR tone-mapped to JPG (scripts not kept; venv + OpenEXR). Used by the `sky` option (on in the demo, off by default).

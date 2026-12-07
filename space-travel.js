@@ -572,6 +572,7 @@ class SpaceTravel {
    * @param options.follow steer the tunnel towards the mouse or finger (default false)
    * @param options.followAngle how far it can turn, in radians (default 0.25)
    * @param options.speed overall speed multiplier (default 1)
+   * @param options.sky realistic sky: real Milky Way star map, clouds toned down (default false)
    * @param options.bodies fly past suns, planets and moons (default false)
    * @param options.bodyCount how many at once (default 1)
    * @param options.timeScale system mode clock, simulated seconds per real second (default 1 = real time)
@@ -591,6 +592,8 @@ class SpaceTravel {
     this.journey = 0;
     /** System mode clock: simulated seconds per real second (1 = real time). */
     this.timeScale = options.timeScale ?? 1;
+    /** Realistic sky: a real star map (NASA Deep Star Maps 2020) behind faint clouds. */
+    this.realSky = options.sky ?? false;
     /** Overall speed multiplier (1 = normal). */
     this.speed = options.speed ?? 1;
     this.pointer = { x: 0, y: 0 };
@@ -693,6 +696,23 @@ class SpaceTravel {
     starMesh.renderOrder = -5;
     this.group.add(starMesh);
     // Bodies fly in their own group, drawn after the tunnel; built on first use.
+    // Realistic sky: a sphere around the camera, drawn first and never depth-tested, so its
+    // small radius still reads as infinitely far. Loaded only when switched on.
+    this.makeSky = () => {
+      const map = tex("sky.jpg");
+      map.colorSpace = THREE.SRGBColorSpace;
+      const geo = new THREE.SphereGeometry(50, 64, 32);
+      this.disposables.push(geo);
+      // Dimmed: real night sky, not a poster.
+      const mat = new THREE.MeshBasicMaterial({ map, color: 0x6a6a6a, side: THREE.BackSide, depthTest: false, depthWrite: false });
+      this.disposables.push(mat);
+      const sky = new THREE.Mesh(geo, mat);
+      sky.renderOrder = -20;
+      // Tilt so the Milky Way crosses the view at an angle.
+      sky.rotation.set(0.5, Math.PI, 0.35);
+      this.group.add(sky);
+      return sky;
+    };
     this.bodyGroup = new THREE.Group();
     this.group.add(this.bodyGroup);
     const maps = new Map();
@@ -784,6 +804,13 @@ class SpaceTravel {
     this.opacity += (1 - this.opacity) * ease(0.016);
     const t = this.throttle;
     this.syncBodies();
+    // Sky on/off; clouds fade to a faint haze over the real sky.
+    if (this.realSky && !this.sky) this.sky = this.makeSky();
+    if (this.sky) {
+      this.sky.visible = this.realSky;
+      this.sky.rotation.y += dt * 0.004 * this.speed * (1 + t * 6);
+    }
+    for (const { u } of this.nebulae) u.boost.value = this.realSky ? 0.22 : 1;
     if (this.builtMode === "system") this.updateSystem(dt);
     else {
       const move = dt * this.speed * (1.5 + 55 * t * t);
