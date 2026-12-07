@@ -25,4 +25,4 @@ camera.add(space.group); // with bodies on, the camera's far plane must be at le
 
 Planet textures for the Sun, Venus, Saturn (and its rings), Uranus and Neptune: [Solar System Scope](https://www.solarsystemscope.com/textures/), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Other planet maps: NASA (public domain).
 
-Code: MIT, SNW Labs (https://snw.com.au).
+Code: MIT, SNW Labs (https://snw.com.au). Co-author: [bellidux-dev](https://github.com/bellidux-dev).
