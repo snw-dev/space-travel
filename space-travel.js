@@ -188,17 +188,6 @@ const NEBULAE = [
     rotation: [1.09, 31]
   }
 ];
-// Looks: per nebula layer a texture and tint, plus the two star colours.
-// classic = the original; realistic = generated dust and filaments (textures/dust.jpg,
-// filaments.jpg) in real nebula colours: hydrogen red, dust amber, oxygen teal.
-const LOOKS = {
-  classic: { layers: NEBULAE.map((n) => [n.texture, n.color]), stars: [3172607, 15945620], boost: 1 },
-  realistic: {
-    layers: [["dust.jpg", 0xff4a5a], ["filaments.jpg", 0xffa050], ["dust.jpg", 0x40c8dc]],
-    stars: [0xbcd2ff, 0xffd6a0],
-    boost: 1.6,
-  },
-};
 const STAR_COUNT = 1500;
 const BOX = 40;
 const STAR_SPEED = [0.5, 60];
@@ -583,7 +572,6 @@ class SpaceTravel {
    * @param options.follow steer the tunnel towards the mouse or finger (default false)
    * @param options.followAngle how far it can turn, in radians (default 0.25)
    * @param options.speed overall speed multiplier (default 1)
-   * @param options.look "classic" (default) or "realistic" clouds and star colours
    * @param options.sky realistic sky: real Milky Way star map, clouds toned down (default false)
    * @param options.bodies fly past suns, planets and moons (default false)
    * @param options.bodyCount how many at once (default 1)
@@ -606,8 +594,6 @@ class SpaceTravel {
     this.timeScale = options.timeScale ?? 1;
     /** Realistic sky: a real star map (NASA Deep Star Maps 2020) behind faint clouds. */
     this.realSky = options.sky ?? false;
-    /** "classic" (original colours) or "realistic". Can be switched at any time. */
-    this.look = options.look ?? "classic";
     /** Overall speed multiplier (1 = normal). */
     this.speed = options.speed ?? 1;
     this.pointer = { x: 0, y: 0 };
@@ -712,7 +698,6 @@ class SpaceTravel {
     // Bodies fly in their own group, drawn after the tunnel; built on first use.
     // Realistic sky: a sphere around the camera, drawn first and never depth-tested, so its
     // small radius still reads as infinitely far. Loaded only when switched on.
-    this.tex = tex;
     this.makeSky = () => {
       const map = tex("sky.jpg");
       map.colorSpace = THREE.SRGBColorSpace;
@@ -738,20 +723,6 @@ class SpaceTravel {
     this.bodyTex = { noise: tex("noise.jpg", true), sprite: glowTexture() };
     this.disposables.push(this.bodyTex.sprite);
     this.disposables.push(stars, starMat);
-  }
-  applyLook() {
-    const look = LOOKS[this.look] ?? LOOKS.classic;
-    this.appliedLook = this.look;
-    this.lookMaps ??= new Map();
-    this.nebulae.forEach(({ u }, i) => {
-      const [file, color] = look.layers[i];
-      if (!this.lookMaps.has(file)) this.lookMaps.set(file, this.tex(file, true));
-      u.map.value = this.lookMaps.get(file);
-      u.colorMin.value.setHex(color, THREE.LinearSRGBColorSpace);
-      u.colorMax.value.setHex(color, THREE.LinearSRGBColorSpace);
-    });
-    this.starUniforms.color1.value.setHex(look.stars[0], THREE.LinearSRGBColorSpace);
-    this.starUniforms.color2.value.setHex(look.stars[1], THREE.LinearSRGBColorSpace);
   }
   nextDef() {
     if (this.mode === "madeup") return fantasyDef();
@@ -839,9 +810,7 @@ class SpaceTravel {
       this.sky.visible = this.realSky;
       this.sky.rotation.y += dt * 0.004 * this.speed * (1 + t * 6);
     }
-    const lookBoost = (LOOKS[this.look] ?? LOOKS.classic).boost;
-    for (const { u } of this.nebulae) u.boost.value = (this.realSky ? 0.22 : 1) * lookBoost;
-    if (this.look !== this.appliedLook) this.applyLook();
+    for (const { u } of this.nebulae) u.boost.value = this.realSky ? 0.22 : 1;
     if (this.builtMode === "system") this.updateSystem(dt);
     else {
       const move = dt * this.speed * (1.5 + 55 * t * t);
