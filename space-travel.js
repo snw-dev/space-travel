@@ -673,9 +673,10 @@ function buildDeck() {
   const group = new THREE.Group();
   // The field covers more than the straight-ahead view, so turning with "follow pointer"
   // (up to about 14 degrees) never shows an empty edge. More stars keep the same density.
-  const count = (globalThis.innerWidth || 1024) <= 700 ? 9000 : 17000;
-  const span = (z) => -z * 1.2; // half-width at that depth
-  const tall = 0.8; // half-height, as a fraction of depth
+  // Sized for wide screens (up to about 21:9) turned fully in any direction.
+  const count = (globalThis.innerWidth || 1024) <= 700 ? 13000 : 26000;
+  const span = (z) => -z * 1.7; // half-width at that depth
+  const tall = 0.95; // half-height, as a fraction of depth
   const pos = new Float32Array(count * 3), size = new Float32Array(count), bright = new Float32Array(count);
   const speed = new Float32Array(count);
   for (let i = 0; i < count; i++) {
