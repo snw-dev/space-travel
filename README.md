@@ -11,6 +11,4 @@ camera.add(space.group);
 // each frame: space.update(dt); throttleTarget 0..1 (1 = warp); setLight(true) for a white background
 ```
 
-Credits: a three.js port of [frequin/space-travel](https://github.com/frequin/space-travel) (The Unlicense), inspired by nova.app. Textures come from that project.
-
 MIT, SNW Labs (https://snw.com.au).

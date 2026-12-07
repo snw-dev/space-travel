@@ -51,7 +51,7 @@ void main() {
   float stretchFactor = mix(stretch.x, stretch.y, throttle);
 
   // Stretch along the travel axis: corners 0/2 away from the camera, 1/3 towards it. (The
-  // original works in a frame where the camera is turned 180 degrees: its z and x are flipped.)
+  // tunnel works in a frame where the camera is turned 180 degrees: its z and x are flipped.)
   float along = ray * stretchFactor * sizeFactor;
   pos.z += (corner == 0.0 || corner == 2.0) ? -along : along;
   vec4 viewPosition = modelViewMatrix * vec4(pos, 1.0);
