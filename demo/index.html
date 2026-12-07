@@ -12,7 +12,7 @@
   label { color: #fffc; font: 14px system-ui; background: #0008; padding: .5rem .75rem; border-radius: 8px; cursor: pointer; user-select: none; }
   p { position: fixed; bottom: 1rem; width: 100%; text-align: center; color: #fff8; font: 14px system-ui; margin: 0; pointer-events: none; }
   body.light label { color: #222; background: #fff9; }
-  body.light p, body.light #date { color: #0009; }
+  body.light p, body.light #date { color: #000b; }
   p a { color: inherit; pointer-events: auto; }
 </style>
 <script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.187.0/build/three.module.js" } }</script>
@@ -82,7 +82,7 @@
   renderer.domElement.addEventListener('pointerdown', () => (space.throttleTarget = 1));
   addEventListener('pointerup', () => (space.throttleTarget = CRUISE));
   addEventListener('pointercancel', () => (space.throttleTarget = CRUISE));
-  addEventListener('keydown', (e) => { if (e.key === 'l') { light = !light; space.setLight(light); document.body.classList.toggle('light', light); renderer.setClearColor(light ? 0xd9dde6 : 0x000000); /* soft grey-blue, not glaring white */ } });
+  addEventListener('keydown', (e) => { if (e.key === 'l') { light = !light; space.setLight(light); document.body.classList.toggle('light', light); renderer.setClearColor(light ? 0x8c95a8 : 0x000000); /* soft grey-blue, not glaring white */ } });
   const clock = new THREE.Clock();
   renderer.setAnimationLoop(() => { space.update(Math.min(clock.getDelta(), 0.1)); renderer.render(scene, camera); });
 </script>
