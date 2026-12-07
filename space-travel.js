@@ -267,6 +267,7 @@ uniform float useMap;
 uniform float bands;
 uniform float seed;
 uniform float fade;
+uniform float ambient;
 varying vec3 vN;
 varying vec2 vUv;
 void main() {
@@ -286,7 +287,7 @@ void main() {
     col = col * (1.3 + b * 0.4) + rimColor * rim;
   } else {
     float lit = max(dot(n, normalize(vec3(-0.6, 0.5, 0.6))), 0.0);
-    col = col * (0.06 + 0.94 * lit) + rimColor * rim;
+    col = col * (ambient + (1.0 - ambient) * lit) + rimColor * rim;
   }
   gl_FragColor = vec4(col, fade);
 }`;
@@ -452,7 +453,7 @@ function glowTexture() {
   return new THREE.CanvasTexture(c);
 }
 class Body {
-  constructor(parent, noise, sprite, ringGeo, sphereGeo, getMap, nextDef) {
+  constructor(parent, noise, sprite, ringGeo, sphereGeo, getMap, nextDef, ambient) {
     this.nextDef = nextDef;
     this.getMap = getMap;
     this.root = new THREE.Group();
@@ -460,6 +461,7 @@ class Body {
       noise: { value: noise },
       map: { value: null },
       useMap: { value: 0 },
+      ambient, // shared by all bodies; brighter night sides in light mode
       c1: { value: new THREE.Color() },
       c2: { value: new THREE.Color() },
       rimColor: { value: new THREE.Color() },
@@ -582,6 +584,7 @@ class SpaceTravel {
     /** Show the suns, planets and moons. Can be switched at any time. */
     this.showBodies = options.bodies ?? false;
     this.bodies = [];
+    this.ambient = { value: 0.06 };
     /** "random" | "journey" | "system" | "madeup". Can be switched at any time. */
     this.mode = options.mode ?? "random";
     this.journey = 0;
@@ -705,7 +708,9 @@ class SpaceTravel {
   setLight(light) {
     this.starUniforms.light.value = light ? 1 : 0;
     this.starMat.blendDst = light ? THREE.OneMinusSrcAlphaFactor : THREE.OneFactor;
-    for (const { u } of this.nebulae) u.boost.value = light ? 3 : 1;
+    // Light: softer clouds (they read much stronger on white) and no black night sides.
+    for (const { u } of this.nebulae) u.boost.value = light ? 1.4 : 1;
+    this.ambient.value = light ? 0.45 : 0.06;
   }
   nextDef() {
     if (this.mode === "madeup") return fantasyDef();
@@ -725,7 +730,7 @@ class SpaceTravel {
     this.sphereGeo ??= new THREE.SphereGeometry(1, 48, 32);
     this.ringGeo ??= new THREE.RingGeometry(0.6, 1, 256, 1);
     const make = () => {
-      const b = new Body(this.bodyGroup, this.bodyTex.noise, this.bodyTex.sprite, this.ringGeo, this.sphereGeo, this.getMap, () => this.nextDef());
+      const b = new Body(this.bodyGroup, this.bodyTex.noise, this.bodyTex.sprite, this.ringGeo, this.sphereGeo, this.getMap, () => this.nextDef(), this.ambient);
       this.bodies.push(b);
       return b;
     };
