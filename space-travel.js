@@ -709,7 +709,8 @@ class SpaceTravel {
     this.starUniforms.light.value = light ? 1 : 0;
     this.starMat.blendDst = light ? THREE.OneMinusSrcAlphaFactor : THREE.OneFactor;
     // Light: softer clouds (they read much stronger on white) and no black night sides.
-    for (const { u } of this.nebulae) u.boost.value = light ? 0.8 : 1;
+    // Light: no clouds at all (they wash the page out), just stars and planets.
+    for (const { u } of this.nebulae) u.boost.value = light ? 0 : 1;
     this.ambient.value = light ? 0.45 : 0.06;
   }
   nextDef() {
