@@ -548,6 +548,22 @@ class Body {
     this.ringU.fade.value = f;
     this.glowMat.opacity = f * 0.6;
   }
+  /** Deck style: enter from the left at some depth and cross the window, like the stars. */
+  spawnDeck() {
+    this.setup(this.nextDef(), true, FLY_SCALE);
+    const z = -(16 + Math.random() * 40);
+    this.deckSpan = -z * 0.85 + this.radius * 3;
+    this.root.position.set(-this.deckSpan, (Math.random() - 0.5) * -z * 0.45, z);
+    // Same parallax rule as the deck stars, so the planet sits in the same space.
+    this.deckSpeed = 1.5 + (189 + z) * 0.03;
+    this.setFade(1);
+  }
+  updateDeck(dt, rate) {
+    const p = this.root.position;
+    p.x += this.deckSpeed * dt * rate;
+    this.mesh.rotation.y += this.spin * dt;
+    if (p.x > this.deckSpan) this.spawnDeck();
+  }
   update(dt, move) {
     const p = this.root.position;
     // Faster when far away, so the long approach still only takes a few seconds.
@@ -941,7 +957,9 @@ class SpaceTravel {
     this.bodies = [];
   }
   syncBodies() {
-    const want = this.showBodies ? this.mode : null;
+    // Flying bodies move differently in the deck style, so a style change rebuilds them.
+    const deck = this.style === "deck" && this.mode !== "system";
+    const want = this.showBodies ? this.mode + (deck ? ":deck" : "") : null;
     if (want === this.builtMode) return;
     this.clearBodies();
     this.builtMode = want;
@@ -966,7 +984,10 @@ class SpaceTravel {
       return;
     }
     this.journey = 0;
-    for (let i = 0; i < this.bodyCount; i++) make().spawn(-BODY_FAR * ((i + 1) / this.bodyCount));
+    for (let i = 0; i < this.bodyCount; i++) {
+      if (deck) make().spawnDeck();
+      else make().spawn(-BODY_FAR * ((i + 1) / this.bodyCount));
+    }
   }
   /** The date shown in system mode (moves at `timeScale`). */
   get date() {
@@ -1022,7 +1043,11 @@ class SpaceTravel {
     if (this.builtMode === "system") this.updateSystem(dt);
     else {
       const move = dt * this.speed * (1.5 + 55 * t * t);
-      for (const b of this.bodies) b.update(dt, move);
+      const deckRate = this.speed * (0.25 + 1.9 * t);
+      for (const b of this.bodies) {
+        if (this.builtMode.endsWith(":deck")) b.updateDeck(dt, deckRate);
+        else b.update(dt, move);
+      }
     }
     const s = this.starUniforms;
     s.throttle.value = t;
