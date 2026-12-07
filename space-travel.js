@@ -308,6 +308,8 @@ void main() {
 }`;
 // Bodies start this far ahead (tiny, near the centre). The camera's far plane must reach it.
 const BODY_FAR = 300;
+// Flying bodies are drawn at this fraction of their catalogue size.
+const FLY_SCALE = 0.6;
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 // Our solar system. Maps are NASA public-domain images in textures/planets/; Mercury and
 // Uranus have no map there, so they are drawn in the shader. Sizes are for looks, not to scale.
@@ -417,7 +419,7 @@ class Body {
   }
   /** New random body somewhere ahead. `z` lets the first batch start spread out. */
   /** Look and size from a catalogue entry. */
-  setup(p, jitter = true) {
+  setup(p, jitter = true, scale = 1) {
     const u = this.uniforms;
     this.def = p;
     u.seed.value = Math.random();
@@ -428,7 +430,7 @@ class Body {
     if (p.c1 != null) { u.c1.value.setHex(p.c1); u.c2.value.setHex(p.c2); }
     u.rimColor.value.setHex(p.rim).multiplyScalar(p.rimAmt);
     this.glowMat.color.setHex(p.rim);
-    const r = p.r * (jitter ? 0.9 + Math.random() * 0.2 : 1);
+    const r = p.r * scale * (jitter ? 0.9 + Math.random() * 0.2 : 1);
     const ring = p.ring ?? null;
     const tilt = p.ringTilt ?? 0;
     const kind = u.kind.value;
@@ -444,7 +446,7 @@ class Body {
   }
   /** New body somewhere ahead. `z` lets the first batch start spread out. */
   spawn(z = -BODY_FAR) {
-    this.setup(this.nextDef());
+    this.setup(this.nextDef(), true, FLY_SCALE);
     const r = this.radius;
     // Off to one side of the flight path, never straight at the camera.
     const ang = Math.random() * Math.PI * 2;
