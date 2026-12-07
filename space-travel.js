@@ -80,11 +80,10 @@ const STAR_FRAG = (
 varying vec2 vUv;
 varying vec3 vColor;
 uniform sampler2D map;
-uniform float light;
 void main() {
   float t = texture2D(map, vUv).r;
-  // Dark: additive, white-hot cores. Light: plain alpha blend in the star's own colour.
-  gl_FragColor = vec4(mix(mix(vColor, vec3(1.0), t), vColor * 0.75, light), min(1.0, t * (1.0 + light)));
+  // Additive, white-hot cores.
+  gl_FragColor = vec4(mix(vColor, vec3(1.0), t), min(1.0, t));
 }
 `
 );
@@ -461,7 +460,7 @@ class Body {
       noise: { value: noise },
       map: { value: null },
       useMap: { value: 0 },
-      ambient, // shared by all bodies; brighter night sides in light mode
+      ambient, // shared by all bodies: how bright the night side is
       c1: { value: new THREE.Color() },
       c2: { value: new THREE.Color() },
       rimColor: { value: new THREE.Color() },
@@ -676,8 +675,7 @@ class SpaceTravel {
       shakeSpeedFactor: { value: 1e-3 },
       shakeStrengthFactor: { value: 35e-4 },
       throttle: { value: 0 },
-      distance: { value: 0 },
-      light: { value: 0 }
+      distance: { value: 0 }
     };
     const starMat = this.starMat = new THREE.ShaderMaterial({
       ...base,
@@ -703,15 +701,6 @@ class SpaceTravel {
     this.bodyTex = { noise: tex("noise.jpg", true), sprite: glowTexture() };
     this.disposables.push(this.bodyTex.sprite);
     this.disposables.push(stars, starMat);
-  }
-  /** Light theme: stars switch from additive glow (invisible on white) to normal blending. */
-  setLight(light) {
-    this.starUniforms.light.value = light ? 1 : 0;
-    this.starMat.blendDst = light ? THREE.OneMinusSrcAlphaFactor : THREE.OneFactor;
-    // Light: softer clouds (they read much stronger on white) and no black night sides.
-    // Light: no clouds at all (they wash the page out), just stars and planets.
-    for (const { u } of this.nebulae) u.boost.value = light ? 0 : 1;
-    this.ambient.value = light ? 0.45 : 0.06;
   }
   nextDef() {
     if (this.mode === "madeup") return fantasyDef();

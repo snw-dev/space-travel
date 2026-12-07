@@ -14,7 +14,7 @@ const space = new SpaceTravel(0.4, './textures/', { follow: true }); // cruise s
 // space.timeScale = 86400; // system mode: real planet positions; 1 = real time, 86400 = a day per second
 // space.follow = false; // turn pointer steering on or off at any time
 camera.add(space.group); // with bodies on, the camera's far plane must be at least 320
-// each frame: space.update(dt); throttleTarget 0..1 (1 = warp); setLight(true) for a white background
+// each frame: space.update(dt); throttleTarget 0..1 (1 = warp)
 ```
 
 ## Credits
