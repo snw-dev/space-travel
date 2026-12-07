@@ -393,6 +393,8 @@ class Body {
     const dist = r + 3 + Math.random() * 12;
     this.root.position.set(Math.cos(ang) * dist, Math.sin(ang) * dist * 0.7, z);
     this.radius = r;
+    // Start invisible: otherwise the old body's fade shows the new one for a frame (flash).
+    this.uniforms.fade.value = this.ringU.fade.value = this.glowMat.opacity = 0;
   }
   update(dt, move) {
     const p = this.root.position;
