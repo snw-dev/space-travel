@@ -20,6 +20,13 @@
   <label><input type="checkbox" id="follow" autocomplete="off"> Follow pointer</label>
   <label><input type="checkbox" id="bodies" checked autocomplete="off"> Suns, planets, moons</label>
   <label><input type="checkbox" id="sky" checked autocomplete="off"> Realistic sky</label>
+  <label>Style
+    <select id="style" autocomplete="off">
+      <option value="tunnel">Tunnel</option>
+      <option value="lightspeed">Light speed</option>
+      <option value="deck">Observation deck</option>
+    </select>
+  </label>
   <label>Mode
     <select id="mode" autocomplete="off">
       <option value="random">Our solar system, random</option>
@@ -64,6 +71,10 @@
   space.timeScale = Number(time.value);
   space.showBodies = document.getElementById('bodies').checked;
   space.follow = document.getElementById('follow').checked;
+  const style = document.getElementById('style');
+  space.style = style.value;
+  style.addEventListener('change', () => (space.style = style.value));
+  style.addEventListener('pointerdown', (e) => e.stopPropagation());
   const sky = document.getElementById('sky');
   space.realSky = sky.checked;
   sky.addEventListener('change', () => (space.realSky = sky.checked));

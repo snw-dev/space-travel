@@ -565,6 +565,140 @@ class Body {
   }
 }
 
+// ---- Extra styles: "lightspeed" (streaks from a vanishing point) and "deck" (an observation
+// window with stars drifting sideways at different depths). ----
+const STYLE_DEPTH = 300; // how far ahead streaks start; inside a far plane of 400
+const DOT_VERT = /* glsl */ `
+attribute float size;
+attribute float phase;
+varying vec3 vColor;
+varying float vTwinkle;
+uniform float time;
+void main() {
+  vColor = color;
+  vTwinkle = 0.75 + 0.25 * sin(time * (1.5 + phase * 2.0) + phase * 40.0);
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  gl_PointSize = clamp(size * 90.0 / -mv.z, 1.5, 16.0);
+  gl_Position = projectionMatrix * mv;
+}`;
+const DOT_FRAG = /* glsl */ `
+varying vec3 vColor;
+varying float vTwinkle;
+void main() {
+  float d = length(gl_PointCoord - 0.5) * 2.0;
+  if (d > 1.0) discard;
+  float glow = exp(-d * d * 6.0) + 0.6 * exp(-d * d * 40.0);
+  gl_FragColor = vec4(vColor * glow * vTwinkle, 1.0);
+}`;
+// Star colours by temperature: mostly white, some blue-white, a few warm.
+function starColour() {
+  const r = Math.random();
+  if (r < 0.2) return [0.7, 0.8, 1];
+  if (r < 0.32) return [1, 0.82, 0.62];
+  return [1, 0.97, 0.92];
+}
+function dotField(count, place) {
+  const pos = new Float32Array(count * 3), col = new Float32Array(count * 3);
+  const size = new Float32Array(count), phase = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    pos.set(place(), i * 3);
+    const c = starColour(), b = 0.35 + Math.random() * 0.65;
+    col.set([c[0] * b, c[1] * b, c[2] * b], i * 3);
+    size[i] = 0.6 + Math.random() ** 3 * 3;
+    phase[i] = Math.random();
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  geometry.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  geometry.setAttribute("size", new THREE.BufferAttribute(size, 1));
+  geometry.setAttribute("phase", new THREE.BufferAttribute(phase, 1));
+  const material = new THREE.ShaderMaterial({
+    uniforms: { time: { value: 0 } },
+    vertexShader: DOT_VERT,
+    fragmentShader: DOT_FRAG,
+    vertexColors: true,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  return new THREE.Points(geometry, material);
+}
+/** Observation deck: three depth bands drift past a side window; near stars move fastest. */
+function buildDeck() {
+  const group = new THREE.Group();
+  const count = (globalThis.innerWidth || 1024) <= 700 ? 2200 : 3600;
+  // Each star wraps across the window at its own depth, so every band stays full on screen.
+  const span = (z) => -z * 0.8; // about the visible half-width at that depth on a wide screen
+  const field = dotField(count, () => {
+    const z = -(5 + Math.random() ** 1.4 * 180);
+    return [(Math.random() - 0.5) * 2 * span(z), (Math.random() - 0.5) * -z * 0.85, z];
+  });
+  group.add(field);
+  const pos = field.geometry.attributes.position;
+  let time = 0;
+  const update = (dt, rate) => {
+    time += dt;
+    field.material.uniforms.time.value = time;
+    const a = pos.array;
+    for (let i = 0; i < count; i++) {
+      const z = a[i * 3 + 2];
+      // Same sideways speed in the world, so near stars cross the window faster (parallax).
+      a[i * 3] -= 6 * dt * rate;
+      if (a[i * 3] < -span(z)) a[i * 3] += 2 * span(z);
+    }
+    pos.needsUpdate = true;
+  };
+  return { group, update, dispose: () => { field.geometry.dispose(); field.material.dispose(); } };
+}
+/** Light speed: streaks that fan out from the centre, brightest at the head, fading to the tail. */
+function buildLightspeed() {
+  const group = new THREE.Group();
+  const count = (globalThis.innerWidth || 1024) <= 700 ? 900 : 1600;
+  const pos = new Float32Array(count * 6), col = new Float32Array(count * 6);
+  const stars = [];
+  // Keep a clear tunnel in the middle so streaks fan outwards instead of hitting the viewer.
+  const spawn = (s, z) => {
+    const ang = Math.random() * Math.PI * 2;
+    const rad = 4 + Math.random() ** 0.7 * 70;
+    s.x = Math.cos(ang) * rad;
+    s.y = Math.sin(ang) * rad * 0.62;
+    s.z = z;
+  };
+  for (let i = 0; i < count; i++) {
+    const s = { v: 0.6 + Math.random() * 0.8 };
+    spawn(s, -Math.random() * STYLE_DEPTH);
+    stars.push(s);
+    const c = starColour(), b = 0.5 + Math.random() * 0.5;
+    col.set([c[0] * b, c[1] * b, c[2] * b], i * 6); // head
+    col.set([0, 0, 0], i * 6 + 3); // tail fades out (additive: black adds nothing)
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  geometry.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  const material = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  group.add(new THREE.LineSegments(geometry, material));
+  // Far, still pin-point stars behind the streaks.
+  const pins = dotField(500, () => [(Math.random() - 0.5) * 300, (Math.random() - 0.5) * 180, -STYLE_DEPTH - Math.random() * 60]);
+  group.add(pins);
+  let time = 0;
+  const update = (dt, rate) => {
+    time += dt;
+    pins.material.uniforms.time.value = time;
+    for (let i = 0; i < count; i++) {
+      const s = stars[i];
+      const step = s.v * 60 * rate * dt;
+      s.z += step;
+      if (s.z > 0) spawn(s, -STYLE_DEPTH);
+      // Tail length grows with speed and as the star nears the viewer.
+      const near = 1 - -s.z / STYLE_DEPTH;
+      const len = 0.3 + s.v * rate * rate * (1 + near * near * 22);
+      pos.set([s.x, s.y, s.z, s.x, s.y, s.z - len], i * 6);
+    }
+    geometry.attributes.position.needsUpdate = true;
+  };
+  return { group, update, dispose: () => { geometry.dispose(); material.dispose(); pins.geometry.dispose(); pins.material.dispose(); } };
+}
+
 class SpaceTravel {
   /**
    * @param idleThrottle cruise speed, 0 (still) to 1 (warp)
@@ -572,6 +706,7 @@ class SpaceTravel {
    * @param options.follow steer the tunnel towards the mouse or finger (default false)
    * @param options.followAngle how far it can turn, in radians (default 0.25)
    * @param options.speed overall speed multiplier (default 1)
+   * @param options.style "tunnel" (default), "lightspeed" or "deck"
    * @param options.sky realistic sky: real Milky Way star map, clouds toned down (default false)
    * @param options.bodies fly past suns, planets and moons (default false)
    * @param options.bodyCount how many at once (default 1)
@@ -594,9 +729,12 @@ class SpaceTravel {
     this.timeScale = options.timeScale ?? 1;
     /** Realistic sky: a real star map (NASA Deep Star Maps 2020) behind faint clouds. */
     this.realSky = options.sky ?? false;
+    /** "tunnel" (default), "lightspeed" or "deck". Can be switched at any time. */
+    this.style = options.style ?? "tunnel";
     /** Overall speed multiplier (1 = normal). */
     this.speed = options.speed ?? 1;
     this.pointer = { x: 0, y: 0 };
+    this.tunnelMeshes = [];
     this.onPointerMove = (e) => {
       this.pointer.x = (e.clientX / innerWidth) * 2 - 1;
       this.pointer.y = (e.clientY / innerHeight) * 2 - 1;
@@ -663,6 +801,7 @@ class SpaceTravel {
       mesh.renderOrder = -10 + i;
       mesh.frustumCulled = false;
       this.group.add(mesh);
+      this.tunnelMeshes.push(mesh);
       this.nebulae.push({ u, n });
       this.disposables.push(mat);
     });
@@ -695,6 +834,7 @@ class SpaceTravel {
     starMesh.frustumCulled = false;
     starMesh.renderOrder = -5;
     this.group.add(starMesh);
+    this.tunnelMeshes.push(starMesh);
     // Bodies fly in their own group, drawn after the tunnel; built on first use.
     // Realistic sky: a sphere around the camera, drawn first and never depth-tested, so its
     // small radius still reads as infinitely far. Loaded only when switched on.
@@ -723,6 +863,23 @@ class SpaceTravel {
     this.bodyTex = { noise: tex("noise.jpg", true), sprite: glowTexture() };
     this.disposables.push(this.bodyTex.sprite);
     this.disposables.push(stars, starMat);
+  }
+  syncStyle(dt, t) {
+    if (this.style !== this.builtStyle) {
+      this.styleField?.dispose();
+      this.styleField?.group.removeFromParent();
+      this.styleField = null;
+      this.builtStyle = this.style;
+      const build = { lightspeed: buildLightspeed, deck: buildDeck }[this.style];
+      if (build) {
+        this.styleField = build();
+        this.group.add(this.styleField.group);
+      }
+      // The tunnel (clouds and stretched stars) only shows in the tunnel style.
+      for (const m of this.tunnelMeshes) m.visible = !this.styleField;
+    }
+    // Cruise (0.4) gives a steady pace; holding to warp runs about three times faster.
+    this.styleField?.update(dt, this.speed * (0.25 + 1.9 * t));
   }
   nextDef() {
     if (this.mode === "madeup") return fantasyDef();
@@ -804,6 +961,7 @@ class SpaceTravel {
     this.opacity += (1 - this.opacity) * ease(0.016);
     const t = this.throttle;
     this.syncBodies();
+    this.syncStyle(dt, t);
     // Sky on/off; clouds fade to a faint haze over the real sky.
     if (this.realSky && !this.sky) this.sky = this.makeSky();
     if (this.sky) {
