@@ -5,4 +5,4 @@
 - Run: `npm start`, open http://localhost:3000/demo/ (file:// will not work: modules and textures need http).
 - Owner: keep replies short, quota-limited. Git: branch -> PR -> "Seen" comment -> squash merge; never push to main directly; no AI attribution. Never commit secrets.
 - Status (2026-12-07): initial copy, not on GitHub yet.
-- Planet maps in `textures/planets/` are NASA public domain (github.com/nasa/NASA-3D-Resources; Moon from NASA SVS CGI Moon Kit), resized to max 1024x512. No credit required (owner wants none). Mercury, Uranus and the suns are drawn in the shader. Catalogue: `SOLAR` in space-travel.js.
+- Planet maps in `textures/planets/` are NASA public domain, 2048x1024 where a better source exists: Earth (Blue Marble Next Gen + bathymetry), Mars (Viking MDIM2.1 colour), Mercury (MESSENGER MD3 colour), Jupiter (Cassini PIA07782), Moon (SVS CGI Moon Kit) via Wikimedia Commons / NASA; Venus, Saturn, Neptune, Pluto are the smaller maps from github.com/nasa/NASA-3D-Resources. No credit required (owner wants none). Uranus and the Sun are drawn in the shader. Catalogue: `SOLAR` in space-travel.js.

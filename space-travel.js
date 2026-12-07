@@ -335,10 +335,10 @@ const BODY_FAR = 300;
 // Flying bodies are drawn at this fraction of their catalogue size.
 const FLY_SCALE = 0.6;
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
-// Our solar system. Maps are NASA public-domain images in textures/planets/; Mercury and
-// Uranus have no map there, so they are drawn in the shader. Sizes are for looks, not to scale.
+// Our solar system. Maps are NASA public-domain images in textures/planets/; Uranus has
+// no usable map, so it is drawn in the shader. Sizes are for looks, not to scale.
 const SOLAR = [
-  { name: "mercury", r: 0.5, kind: 0, c1: 0x5a5650, c2: 0xb8b0a4, rim: 0xffffff, rimAmt: 0.15 },
+  { name: "mercury", r: 0.5, map: "mercury.jpg", rim: 0xffffff, rimAmt: 0.15 },
   { name: "venus", r: 1.05, map: "venus.jpg", rim: 0xffe2a8, rimAmt: 0.7 },
   { name: "earth", r: 1.1, map: "earth.jpg", rim: 0x6fb6ff, rimAmt: 0.9 },
   { name: "moon", r: 0.45, map: "moon.jpg", rim: 0xffffff, rimAmt: 0.12 },
