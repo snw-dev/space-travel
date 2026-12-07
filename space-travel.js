@@ -261,7 +261,9 @@ uniform sampler2D noise;
 uniform vec3 c1;
 uniform vec3 c2;
 uniform vec3 rimColor;
-uniform float kind; // 0 moon, 1 planet, 2 sun
+uniform float kind; // 0 rocky, 1 banded, 2 sun
+uniform sampler2D map;
+uniform float useMap;
 uniform float bands;
 uniform float seed;
 uniform float fade;
@@ -272,7 +274,9 @@ void main() {
   float a = texture2D(noise, vUv * vec2(2.0, 1.0) + seed).r;
   float b = texture2D(noise, vUv * vec2(6.0, 3.0) - seed).r;
   vec3 col;
-  if (kind < 0.5) {
+  if (useMap > 0.5) {
+    col = texture2D(map, vUv).rgb;
+  } else if (kind < 0.5) {
     col = mix(c1, c2, smoothstep(0.3, 0.7, a * 0.6 + b * 0.4));
   } else {
     col = mix(c1, c2, 0.5 + 0.5 * sin(vUv.y * bands + a * 4.0 + b));
@@ -282,7 +286,7 @@ void main() {
     col = col * (1.3 + b * 0.4) + rimColor * rim;
   } else {
     float lit = max(dot(n, normalize(vec3(-0.6, 0.5, 0.6))), 0.0);
-    col = col * (0.06 + 0.94 * lit) + rimColor * rim * (kind > 0.5 ? 0.8 : 0.15);
+    col = col * (0.06 + 0.94 * lit) + rimColor * rim;
   }
   gl_FragColor = vec4(col, fade);
 }`;
@@ -304,12 +308,19 @@ void main() {
 }`;
 const BODY_FAR = 70;
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
-const PLANET_COLOURS = [
-  [0xc98a4b, 0xf1d3a1, 0xffd9a0], // desert
-  [0x2f6fd6, 0x9fd3ff, 0x7fc4ff], // ocean
-  [0x7a3fb8, 0xe0a6ff, 0xc58cff], // violet gas giant
-  [0x2e8f6b, 0xb6f0c8, 0x9cf2d0], // green
-  [0xb8442f, 0xf4a07a, 0xff9a7a], // rust
+// Our solar system. Maps are NASA public-domain images in textures/planets/; Mercury and
+// Uranus have no map there, so they are drawn in the shader. Sizes are for looks, not to scale.
+const SOLAR = [
+  { name: "mercury", r: 0.5, kind: 0, c1: 0x5a5650, c2: 0xb8b0a4, rim: 0xffffff, rimAmt: 0.15 },
+  { name: "venus", r: 1.05, map: "venus.jpg", rim: 0xffe2a8, rimAmt: 0.7 },
+  { name: "earth", r: 1.1, map: "earth.jpg", rim: 0x6fb6ff, rimAmt: 0.9 },
+  { name: "moon", r: 0.45, map: "moon.jpg", rim: 0xffffff, rimAmt: 0.12 },
+  { name: "mars", r: 0.75, map: "mars.jpg", rim: 0xff9a6a, rimAmt: 0.4 },
+  { name: "jupiter", r: 2.6, map: "jupiter.jpg", rim: 0xffd9a8, rimAmt: 0.5 },
+  { name: "saturn", r: 2.2, map: "saturn.jpg", rim: 0xffe6b0, rimAmt: 0.5, ring: 0xd8c39a, ringTilt: 1.25 },
+  { name: "uranus", r: 1.6, kind: 1, c1: 0x8fd6dc, c2: 0xb5eef0, bands: 5, rim: 0xc8ffff, rimAmt: 0.6, ring: 0x9fb7bd, ringTilt: 0.2 },
+  { name: "neptune", r: 1.5, map: "neptune.jpg", rim: 0x6f9bff, rimAmt: 0.7 },
+  { name: "pluto", r: 0.35, map: "pluto.jpg", rim: 0xffffff, rimAmt: 0.15 },
 ];
 const SUN_COLOURS = [
   [0xff7a1a, 0xffe08a, 0xffb347],
@@ -332,10 +343,13 @@ function glowTexture() {
   return new THREE.CanvasTexture(c);
 }
 class Body {
-  constructor(parent, noise, sprite, ringGeo, sphereGeo) {
+  constructor(parent, noise, sprite, ringGeo, sphereGeo, getMap) {
+    this.getMap = getMap;
     this.root = new THREE.Group();
     this.uniforms = {
       noise: { value: noise },
+      map: { value: null },
+      useMap: { value: 0 },
       c1: { value: new THREE.Color() },
       c2: { value: new THREE.Color() },
       rimColor: { value: new THREE.Color() },
@@ -373,35 +387,35 @@ class Body {
   }
   /** New random body somewhere ahead. `z` lets the first batch start spread out. */
   spawn(z = -BODY_FAR) {
-    const roll = Math.random();
-    const kind = roll < 0.15 ? 2 : roll < 0.6 ? 1 : 0;
     const u = this.uniforms;
-    u.kind.value = kind;
     u.seed.value = Math.random();
-    u.bands.value = 4 + Math.random() * 14;
-    let r;
-    if (kind === 2) {
+    u.useMap.value = 0;
+    let r, ring = null, tilt = 0;
+    if (Math.random() < 0.12) {
       const [a, b, rim] = pick(SUN_COLOURS);
+      u.kind.value = 2;
+      u.bands.value = 4 + Math.random() * 14;
       u.c1.value.setHex(a); u.c2.value.setHex(b); u.rimColor.value.setHex(rim);
       this.glowMat.color.setHex(rim);
-      r = 2 + Math.random() * 2.5;
-    } else if (kind === 1) {
-      const [a, b, rim] = pick(PLANET_COLOURS);
-      u.c1.value.setHex(a); u.c2.value.setHex(b); u.rimColor.value.setHex(rim);
-      this.ringU.c1.value.setHex(b);
-      r = 0.9 + Math.random() * 2.2;
+      r = 3 + Math.random() * 1.5;
     } else {
-      const g = 0.35 + Math.random() * 0.25;
-      u.c1.value.setRGB(g * 0.55, g * 0.55, g * 0.6); u.c2.value.setRGB(g * 1.6, g * 1.55, g * 1.5);
-      u.rimColor.value.setRGB(1, 1, 1);
-      r = 0.25 + Math.random() * 0.6;
+      const p = pick(SOLAR);
+      u.kind.value = p.kind ?? 1;
+      u.bands.value = p.bands ?? 8;
+      if (p.map) { u.map.value = this.getMap(p.map); u.useMap.value = 1; }
+      if (p.c1 != null) { u.c1.value.setHex(p.c1); u.c2.value.setHex(p.c2); }
+      u.rimColor.value.setHex(p.rim).multiplyScalar(p.rimAmt);
+      r = p.r * (0.9 + Math.random() * 0.2);
+      if (p.ring != null) { ring = p.ring; tilt = p.ringTilt; }
     }
+    const kind = u.kind.value;
+    if (ring != null) this.ringU.c1.value.setHex(ring);
     this.mesh.scale.setScalar(r);
     this.glow.visible = kind === 2;
     this.glow.scale.setScalar(r * 5);
-    this.ring.visible = kind === 1 && Math.random() < 0.45;
+    this.ring.visible = ring != null;
     this.ring.scale.setScalar(r * 2.6);
-    this.ring.rotation.set(1.1 + Math.random() * 0.5, Math.random() * 0.6, Math.random() * Math.PI);
+    this.ring.rotation.set(Math.PI / 2 - tilt + (Math.random() - 0.5) * 0.3, 0, Math.random() * Math.PI);
     this.spin = (Math.random() - 0.5) * 0.4;
     // Off to one side of the flight path, never straight at the camera.
     const ang = Math.random() * Math.PI * 2;
@@ -550,6 +564,11 @@ class SpaceTravel {
     // Bodies fly in their own group, drawn after the tunnel; built on first use.
     this.bodyGroup = new THREE.Group();
     this.group.add(this.bodyGroup);
+    const maps = new Map();
+    this.getMap = (file) => {
+      if (!maps.has(file)) maps.set(file, tex("planets/" + file));
+      return maps.get(file);
+    };
     this.bodyTex = { noise: tex("noise.jpg", true), sprite: glowTexture() };
     this.disposables.push(this.bodyTex.sprite);
     this.disposables.push(stars, starMat);
@@ -565,7 +584,7 @@ class SpaceTravel {
       this.sphereGeo ??= new THREE.SphereGeometry(1, 48, 32);
       this.ringGeo ??= new THREE.RingGeometry(0.6, 1, 96, 1);
       for (let i = 0; i < this.bodyCount; i++) {
-        const b = new Body(this.bodyGroup, this.bodyTex.noise, this.bodyTex.sprite, this.ringGeo, this.sphereGeo);
+        const b = new Body(this.bodyGroup, this.bodyTex.noise, this.bodyTex.sprite, this.ringGeo, this.sphereGeo, this.getMap);
         b.spawn(-BODY_FAR * ((i + 1) / this.bodyCount));
         this.bodies.push(b);
       }
