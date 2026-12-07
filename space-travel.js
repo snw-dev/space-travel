@@ -294,6 +294,8 @@ const RING_FRAG = /* glsl */ `
 uniform vec3 c1;
 uniform float fade;
 uniform float thin; // 0 = broad Saturn-style rings, 1 = a few narrow rings (Uranus)
+uniform sampler2D ringMap;
+uniform float useRingMap;
 uniform sampler2D noise;
 varying vec2 vUv;
 float band(float r, float a, float b, float soft) {
@@ -319,6 +321,13 @@ void main() {
     // Warmer and brighter in the main ring, cooler and dimmer inside.
     col = mix(c1 * vec3(0.8, 0.82, 0.9), c1 * vec3(1.08, 1.0, 0.9), smoothstep(0.66, 0.8, r));
   }
+  if (useRingMap > 0.5) {
+    // Real ring image: a strip from the inner edge (left) to the outer edge (right).
+    vec4 t = texture2D(ringMap, vec2((r - 0.6) / 0.4, 0.5));
+    col = t.rgb;
+    a = t.a;
+    detail = 1.0;
+  }
   float alpha = clamp(a * detail, 0.0, 1.0) * fade;
   // Gaps write no depth, so the planet shows through them.
   if (alpha < 0.03) discard;
@@ -335,8 +344,8 @@ const BODY_FAR = 300;
 // Flying bodies are drawn at this fraction of their catalogue size.
 const FLY_SCALE = 0.6;
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
-// Our solar system. Maps are NASA public-domain images in textures/planets/; Uranus has
-// no usable map, so it is drawn in the shader. Sizes are for looks, not to scale.
+// Our solar system. Maps in textures/planets/: NASA public domain, plus Solar System Scope
+// (CC BY 4.0, credit required) for the Sun, Venus, Saturn and its ring, Uranus and Neptune. Sizes are for looks, not to scale.
 const SOLAR = [
   { name: "mercury", r: 0.5, map: "mercury.jpg", rim: 0xffffff, rimAmt: 0.15 },
   { name: "venus", r: 1.05, map: "venus.jpg", rim: 0xffe2a8, rimAmt: 0.7 },
@@ -344,13 +353,13 @@ const SOLAR = [
   { name: "moon", r: 0.45, map: "moon.jpg", rim: 0xffffff, rimAmt: 0.12 },
   { name: "mars", r: 0.75, map: "mars.jpg", rim: 0xff9a6a, rimAmt: 0.4 },
   { name: "jupiter", r: 2.6, map: "jupiter.jpg", rim: 0xffd9a8, rimAmt: 0.5 },
-  { name: "saturn", r: 2.2, map: "saturn.jpg", rim: 0xffe6b0, rimAmt: 0.5, ring: 0xd8c39a, ringTilt: 0.47 },
-  { name: "uranus", r: 1.6, kind: 1, c1: 0x8fd6dc, c2: 0xb5eef0, bands: 5, rim: 0xc8ffff, rimAmt: 0.6, ring: 0x9fb7bd, ringTilt: 1.7, thinRings: true },
+  { name: "saturn", r: 2.2, map: "saturn.jpg", rim: 0xffe6b0, rimAmt: 0.5, ring: 0xd8c39a, ringTilt: 0.47, ringMap: "saturn-ring.png" },
+  { name: "uranus", r: 1.6, map: "uranus.jpg", rim: 0xc8ffff, rimAmt: 0.6, ring: 0x9fb7bd, ringTilt: 1.7, thinRings: true },
   { name: "neptune", r: 1.5, map: "neptune.jpg", rim: 0x6f9bff, rimAmt: 0.7 },
   { name: "pluto", r: 0.35, map: "pluto.jpg", rim: 0xffffff, rimAmt: 0.15 },
 ];
 // The Sun: drawn in the shader (surface and corona).
-const SUN = { name: "sun", r: 3.5, kind: 2, c1: 0xff7a1a, c2: 0xffe08a, rim: 0xffb347, rimAmt: 1 };
+const SUN = { name: "sun", r: 3.5, kind: 2, map: "sun.jpg", rim: 0xffb347, rimAmt: 1 };
 const SOLAR_ORDER = [SUN, ...SOLAR];
 // Made-up mode: invented planets and suns in other colours.
 const FANTASY_PLANETS = [
@@ -421,7 +430,7 @@ class Body {
       transparent: true,
     });
     this.mesh = new THREE.Mesh(sphereGeo, this.mat);
-    this.ringU = { c1: { value: new THREE.Color() }, fade: { value: 0 }, thin: { value: 0 }, noise: { value: noise } };
+    this.ringU = { c1: { value: new THREE.Color() }, fade: { value: 0 }, thin: { value: 0 }, noise: { value: noise }, ringMap: { value: null }, useRingMap: { value: 0 } };
     this.ringMat = new THREE.ShaderMaterial({
       uniforms: this.ringU,
       vertexShader: RING_VERT,
@@ -462,6 +471,8 @@ class Body {
     const kind = u.kind.value;
     if (ring != null) this.ringU.c1.value.setHex(ring);
     this.ringU.thin.value = p.thinRings ? 1 : 0;
+    this.ringU.useRingMap.value = p.ringMap ? 1 : 0;
+    if (p.ringMap) this.ringU.ringMap.value = this.getMap(p.ringMap);
     this.mesh.scale.setScalar(r);
     this.glow.visible = kind === 2;
     this.glow.scale.setScalar(r * 5);

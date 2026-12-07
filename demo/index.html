@@ -10,6 +10,7 @@
   .opts { position: fixed; top: 1rem; right: 1rem; display: grid; gap: .5rem; }
   label { color: #fffc; font: 14px system-ui; background: #0008; padding: .5rem .75rem; border-radius: 8px; cursor: pointer; user-select: none; }
   p { position: fixed; bottom: 1rem; width: 100%; text-align: center; color: #fff8; font: 14px system-ui; margin: 0; pointer-events: none; }
+  p a { color: inherit; pointer-events: auto; }
 </style>
 <script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.187.0/build/three.module.js" } }</script>
 </head>
@@ -26,7 +27,7 @@
     </select>
   </label>
 </div>
-<p>Hold the mouse or a finger down to warp. Press L for light.</p>
+<p>Hold the mouse or a finger down to warp. Press L for light.<br><small>Planet textures in part by <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a> (CC BY 4.0).</small></p>
 <script type="module">
   import * as THREE from 'three';
   import { SpaceTravel } from '../space-travel.js';
