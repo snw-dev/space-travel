@@ -7,6 +7,7 @@
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   canvas { display: block; width: 100%; height: 100%; }
+  #date { color: #fffc; font: 13px ui-monospace, monospace; text-align: right; }
   .opts { position: fixed; top: 1rem; right: 1rem; display: grid; gap: .5rem; }
   label { color: #fffc; font: 14px system-ui; background: #0008; padding: .5rem .75rem; border-radius: 8px; cursor: pointer; user-select: none; }
   p { position: fixed; bottom: 1rem; width: 100%; text-align: center; color: #fff8; font: 14px system-ui; margin: 0; pointer-events: none; }
@@ -26,6 +27,17 @@
       <option value="madeup">Made-up planets</option>
     </select>
   </label>
+  <label>Time
+    <select id="time">
+      <option value="1">Real time</option>
+      <option value="3600">1 hour / s</option>
+      <option value="86400" selected>1 day / s</option>
+      <option value="604800">1 week / s</option>
+      <option value="2629800">1 month / s</option>
+      <option value="31557600">1 year / s</option>
+    </select>
+  </label>
+  <output id="date"></output>
 </div>
 <p>Hold the mouse or a finger down to warp. Press L for light.<br><small>Planet textures in part by <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a> (CC BY 4.0).</small></p>
 <script type="module">
@@ -38,12 +50,19 @@
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 400);
   scene.add(camera);
-  const space = new SpaceTravel(CRUISE, '../textures/', { bodies: true });
+  const space = new SpaceTravel(CRUISE, '../textures/', { bodies: true, timeScale: 86400 });
   camera.add(space.group);
   window.space = space; // handy in the console
   let light = false;
   const resize = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
   addEventListener('resize', resize); resize();
+  const time = document.getElementById('time');
+  time.addEventListener('change', () => (space.timeScale = Number(time.value)));
+  time.addEventListener('pointerdown', (e) => e.stopPropagation());
+  const dateOut = document.getElementById('date');
+  setInterval(() => {
+    dateOut.textContent = space.mode === 'system' ? space.date.toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : '';
+  }, 100);
   document.getElementById('mode').addEventListener('change', (e) => (space.mode = e.target.value));
   document.getElementById('mode').addEventListener('pointerdown', (e) => e.stopPropagation());
   document.getElementById('bodies').addEventListener('change', (e) => (space.showBodies = e.target.checked));

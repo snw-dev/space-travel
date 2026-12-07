@@ -390,6 +390,49 @@ function fantasyDef() {
   return { kind: 0, r: 0.25 + Math.random() * 0.6, c1: grey(0.55), c2: grey(1.6), rim: 0xffffff, rimAmt: 0.15 };
 }
 // System mode: orbit radii (world units) around the Sun; the Moon circles Earth.
+// Real positions: JPL "Keplerian Elements for Approximate Positions of the Major Planets"
+// (Standish, valid 1800-2050). Per planet: a [au], e, I, L, long. of perihelion, long. of node
+// [deg], each followed by its rate per Julian century.
+const ELEMENTS = {
+  mercury: [0.38709927, 0.00000037, 0.20563593, 0.00001906, 7.00497902, -0.00594749, 252.2503235, 149472.67411175, 77.45779628, 0.16047689, 48.33076593, -0.12534081],
+  venus: [0.72333566, 0.0000039, 0.00677672, -0.00004107, 3.39467605, -0.0007889, 181.9790995, 58517.81538729, 131.60246718, 0.00268329, 76.67984255, -0.27769418],
+  earth: [1.00000261, 0.00000562, 0.01671123, -0.00004392, -0.00001531, -0.01294668, 100.46457166, 35999.37244981, 102.93768193, 0.32327364, 0, 0],
+  mars: [1.52371034, 0.00001847, 0.0933941, 0.00007882, 1.84969142, -0.00813131, -4.55343205, 19140.30268499, -23.94362959, 0.44441088, 49.55953891, -0.29257343],
+  jupiter: [5.202887, -0.00011607, 0.04838624, -0.00013253, 1.30439695, -0.00183714, 34.39644051, 3034.74612775, 14.72847983, 0.21252668, 100.47390909, 0.20469106],
+  saturn: [9.53667594, -0.0012506, 0.05386179, -0.00050991, 2.48599187, 0.00193609, 49.95424423, 1222.49362201, 92.59887831, -0.41897216, 113.66242448, -0.28867794],
+  uranus: [19.18916464, -0.00196176, 0.04725744, -0.00004397, 0.77263783, -0.00242939, 313.23810451, 428.48202785, 170.9542763, 0.40805281, 74.01692503, 0.04240589],
+  neptune: [30.06992276, 0.00026291, 0.00859048, 0.00005105, 1.77004347, 0.00035372, -55.12002969, 218.45945325, 44.96476227, -0.32241464, 131.78422574, -0.00508664],
+  pluto: [39.48211675, -0.00031596, 0.2488273, 0.0000517, 17.14001206, 0.00004818, 238.92903833, 145.20780515, 224.06891629, -0.04062942, 110.30393684, -0.01183482],
+};
+const RAD = Math.PI / 180;
+const daysSinceJ2000 = (ms) => ms / 86400000 + 2440587.5 - 2451545;
+/** Heliocentric ecliptic longitude [rad] and distance as a fraction of the mean distance. */
+function heliocentric(name, ms) {
+  const k = ELEMENTS[name];
+  const T = daysSinceJ2000(ms) / 36525;
+  const el = (i) => k[i] + k[i + 1] * T;
+  const a = el(0), e = el(2), I = el(4) * RAD, L = el(6), peri = el(8), node = el(10);
+  const M = ((((L - peri) % 360) + 540) % 360 - 180) * RAD;
+  let E = M + e * Math.sin(M);
+  for (let i = 0; i < 6; i++) E -= (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+  const xp = a * (Math.cos(E) - e);
+  const yp = a * Math.sqrt(1 - e * e) * Math.sin(E);
+  const w = (peri - node) * RAD, O = node * RAD;
+  const cw = Math.cos(w), sw = Math.sin(w), cO = Math.cos(O), sO = Math.sin(O), cI = Math.cos(I);
+  const x = (cw * cO - sw * sO * cI) * xp + (-sw * cO - cw * sO * cI) * yp;
+  const y = (cw * sO + sw * cO * cI) * xp + (-sw * sO + cw * cO * cI) * yp;
+  return { lon: Math.atan2(y, x), r: Math.hypot(xp, yp) / a };
+}
+/** The Moon's geocentric ecliptic longitude [rad] (main terms; good to about a degree). */
+function moonLongitude(ms) {
+  const d = daysSinceJ2000(ms);
+  const L = 218.316 + 13.176396 * d;
+  const M = (134.963 + 13.064993 * d) * RAD;
+  return (L + 6.289 * Math.sin(M)) * RAD;
+}
+// Sidereal rotation periods in hours (negative = turns backwards).
+const SPIN_HOURS = { sun: 609.12, mercury: 1407.6, venus: -5832.5, earth: 23.93, moon: 655.7, mars: 24.62, jupiter: 9.93, saturn: 10.66, uranus: -17.24, neptune: 16.11, pluto: -153.3 };
+// Display radii: real directions and eccentricity, distances squeezed so all fit on screen.
 const ORBITS = { mercury: 5.5, venus: 7.5, earth: 10, mars: 12.5, jupiter: 16.5, saturn: 21.5, uranus: 25.5, neptune: 29, pluto: 32 };
 /** Soft round glow that fades fully to nothing at the edge (no square corners). */
 function glowTexture() {
@@ -526,6 +569,7 @@ class SpaceTravel {
    * @param options.speed overall speed multiplier (default 1)
    * @param options.bodies fly past suns, planets and moons (default false)
    * @param options.bodyCount how many at once (default 1)
+   * @param options.timeScale system mode clock, simulated seconds per real second (default 1 = real time)
    * @param options.mode "random" (our solar system), "journey" (Sun outwards, in order), "system" (orbiting the Sun) or "madeup"
    */
   constructor(idleThrottle = 0, textureBase = "./textures/", options = {}) {
@@ -539,6 +583,8 @@ class SpaceTravel {
     /** "random" | "journey" | "system" | "madeup". Can be switched at any time. */
     this.mode = options.mode ?? "random";
     this.journey = 0;
+    /** System mode clock: simulated seconds per real second (1 = real time). */
+    this.timeScale = options.timeScale ?? 1;
     /** Overall speed multiplier (1 = normal). */
     this.speed = options.speed ?? 1;
     this.pointer = { x: 0, y: 0 };
@@ -682,12 +728,13 @@ class SpaceTravel {
       return b;
     };
     if (want === "system") {
+      this.simTime = Date.now();
       // The whole system ahead: the Sun in the middle, planets on a tilted plane.
       for (const p of SOLAR_ORDER) {
         const b = make();
         b.setup(p, false);
         b.orbit = p.name === "sun" ? 0 : p.name === "moon" ? 1.9 : ORBITS[p.name];
-        b.angle = Math.random() * Math.PI * 2;
+        b.mesh.rotation.y = Math.random() * Math.PI * 2;
         b.setFade(1);
       }
       return;
@@ -695,22 +742,36 @@ class SpaceTravel {
     this.journey = 0;
     for (let i = 0; i < this.bodyCount; i++) make().spawn(-BODY_FAR * ((i + 1) / this.bodyCount));
   }
+  /** The date shown in system mode (moves at `timeScale`). */
+  get date() {
+    return new Date(this.simTime ?? Date.now());
+  }
   updateSystem(dt) {
+    // Simulated time: 1 = real time, 86400 = a day per second, ...
+    this.simTime += dt * 1000 * this.timeScale;
+    const ms = this.simTime;
     const centre = new THREE.Vector3(0, -4, -48);
     const tilt = 0.45;
+    // Ecliptic longitude -> screen: anticlockwise seen from above (north), like the real thing.
+    const place = (pos, around, lon, dist) => {
+      const x = Math.cos(lon) * dist;
+      const z = -Math.sin(lon) * dist;
+      pos.set(around.x + x, around.y - z * Math.sin(tilt), around.z + z * Math.cos(tilt));
+    };
     let earth = centre;
     for (const b of this.bodies) {
-      b.mesh.rotation.y += b.spin * dt;
-      if (!b.orbit) { b.root.position.copy(centre); continue; }
-      // Kepler-ish: outer planets go round slower.
-      b.angle += dt * this.speed * 2.2 * Math.pow(b.orbit, -1.5) * (b.def.name === "moon" ? 6 : 1);
-      const around = b.def.name === "moon" ? earth : centre;
-      const x = Math.cos(b.angle) * b.orbit;
-      const z = Math.sin(b.angle) * b.orbit;
-      b.root.position.set(around.x + x, around.y - z * Math.sin(tilt), around.z + z * Math.cos(tilt));
-      if (b.def.name === "earth") earth = b.root.position;
+      const name = b.def.name;
+      b.mesh.rotation.y += (dt * this.timeScale * Math.PI * 2) / (SPIN_HOURS[name] * 3600);
+      if (name === "sun") b.root.position.copy(centre);
+      else if (name === "moon") place(b.root.position, earth, moonLongitude(ms), b.orbit);
+      else {
+        const h = heliocentric(name, ms);
+        place(b.root.position, centre, h.lon, b.orbit * h.r);
+        if (name === "earth") earth = b.root.position;
+      }
     }
   }
+
   update(dt) {
     const ease = (f) => 1 - Math.pow(1 - f, dt * 60);
     // Follow: ease the tunnel towards the pointer, or back to centre when off.
