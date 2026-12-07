@@ -12,6 +12,7 @@ const space = new SpaceTravel(0.4, './textures/', { follow: true }); // cruise s
 // space.showBodies = true; // suns, planets and moons fly past
 // space.mode = "journey"; // "random" | "journey" | "system" | "madeup"
 // space.timeScale = 86400; // system mode: real planet positions; 1 = real time, 86400 = a day per second
+// space.look = "realistic"; // or "classic": cloud textures and star colours
 // space.realSky = true;  // real Milky Way star map behind faint clouds
 // space.follow = false; // turn pointer steering on or off at any time
 camera.add(space.group); // with bodies on, the camera's far plane must be at least 320
