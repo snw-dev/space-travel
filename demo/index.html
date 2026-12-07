@@ -39,6 +39,7 @@
   scene.add(camera);
   const space = new SpaceTravel(CRUISE, '../textures/', { bodies: true });
   camera.add(space.group);
+  window.space = space; // handy in the console
   let light = false;
   const resize = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
   addEventListener('resize', resize); resize();
