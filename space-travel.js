@@ -734,8 +734,9 @@ function buildLightspeed() {
     const s = { v: 0.6 + Math.random() * 0.8 };
     spawn(s, -Math.random() * STYLE_DEPTH);
     stars.push(s);
-    const c = starColour(), b = 0.5 + Math.random() * 0.5;
-    col.set([c[0] * b, c[1] * b, c[2] * b], i * 6); // head
+    // Cool silver-blue threads, mostly dim, a few bright.
+    const b = 0.22 + Math.random() ** 2 * 0.55;
+    col.set([b * 0.72, b * 0.86, b], i * 6); // head
     col.set([0, 0, 0], i * 6 + 3); // tail fades out (additive: black adds nothing)
   }
   const geometry = new THREE.BufferGeometry();
