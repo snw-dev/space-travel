@@ -316,6 +316,21 @@ const SUN_COLOURS = [
   [0x6fa8ff, 0xffffff, 0x9cc8ff],
   [0xff3d2e, 0xffb070, 0xff6a4d],
 ];
+/** Soft round glow that fades fully to nothing at the edge (no square corners). */
+function glowTexture() {
+  const size = 128;
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const g = c.getContext("2d");
+  const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, "rgba(255,255,255,1)");
+  grad.addColorStop(0.25, "rgba(255,255,255,0.45)");
+  grad.addColorStop(0.6, "rgba(255,255,255,0.08)");
+  grad.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, size, size);
+  return new THREE.CanvasTexture(c);
+}
 class Body {
   constructor(parent, noise, sprite, ringGeo, sphereGeo) {
     this.root = new THREE.Group();
@@ -404,7 +419,7 @@ class Body {
     const f = Math.min(1, Math.max(0, (BODY_FAR + p.z) / (BODY_FAR * 0.35)));
     this.uniforms.fade.value = f;
     this.ringU.fade.value = f;
-    this.glowMat.opacity = f * 0.9;
+    this.glowMat.opacity = f * 0.6;
     if (p.z > this.radius * 3 + 2) this.spawn();
   }
   dispose() {
@@ -535,7 +550,8 @@ class SpaceTravel {
     // Bodies fly in their own group, drawn after the tunnel; built on first use.
     this.bodyGroup = new THREE.Group();
     this.group.add(this.bodyGroup);
-    this.bodyTex = { noise: tex("noise.jpg", true), sprite: tex("particle-sprite.png") };
+    this.bodyTex = { noise: tex("noise.jpg", true), sprite: glowTexture() };
+    this.disposables.push(this.bodyTex.sprite);
     this.disposables.push(stars, starMat);
   }
   /** Light theme: stars switch from additive glow (invisible on white) to normal blending. */
