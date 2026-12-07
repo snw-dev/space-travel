@@ -433,7 +433,9 @@ function moonLongitude(ms) {
 // Sidereal rotation periods in hours (negative = turns backwards).
 const SPIN_HOURS = { sun: 609.12, mercury: 1407.6, venus: -5832.5, earth: 23.93, moon: 655.7, mars: 24.62, jupiter: 9.93, saturn: 10.66, uranus: -17.24, neptune: 16.11, pluto: -153.3 };
 // Display radii: real directions and eccentricity, distances squeezed so all fit on screen.
-const ORBITS = { mercury: 5.5, venus: 7.5, earth: 10, mars: 12.5, jupiter: 16.5, saturn: 21.5, uranus: 25.5, neptune: 29, pluto: 32 };
+const ORBITS = { mercury: 3.4, venus: 4.6, earth: 6, mars: 7.6, jupiter: 10.5, saturn: 14.5, uranus: 18.5, neptune: 22.5, pluto: 26.5 };
+// System mode draws bodies smaller than when they fly past, so neighbours never touch.
+const SYSTEM_SCALE = { sun: 0.55, default: 0.42 };
 /** Soft round glow that fades fully to nothing at the edge (no square corners). */
 function glowTexture() {
   const size = 128;
@@ -732,8 +734,8 @@ class SpaceTravel {
       // The whole system ahead: the Sun in the middle, planets on a tilted plane.
       for (const p of SOLAR_ORDER) {
         const b = make();
-        b.setup(p, false);
-        b.orbit = p.name === "sun" ? 0 : p.name === "moon" ? 1.9 : ORBITS[p.name];
+        b.setup(p, false, SYSTEM_SCALE[p.name] ?? SYSTEM_SCALE.default);
+        b.orbit = p.name === "sun" ? 0 : p.name === "moon" ? 0.75 : ORBITS[p.name];
         b.mesh.rotation.y = Math.random() * Math.PI * 2;
         b.setFade(1);
       }
@@ -748,9 +750,11 @@ class SpaceTravel {
   }
   updateSystem(dt) {
     // Simulated time: 1 = real time, 86400 = a day per second, ...
-    this.simTime += dt * 1000 * this.timeScale;
+    // Real time follows the actual clock (also after running fast); faster rates run ahead.
+    if (this.timeScale === 1) this.simTime = Date.now();
+    else this.simTime += dt * 1000 * this.timeScale;
     const ms = this.simTime;
-    const centre = new THREE.Vector3(0, -4, -48);
+    const centre = new THREE.Vector3(0, -3, -42);
     const tilt = 0.45;
     // Ecliptic longitude -> screen: anticlockwise seen from above (north), like the real thing.
     const place = (pos, around, lon, dist) => {
