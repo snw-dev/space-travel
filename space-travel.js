@@ -247,7 +247,22 @@ function starGeometry(rand) {
   return g;
 }
 class SpaceTravel {
-  constructor(idleThrottle = 0, textureBase = "./textures/") {
+  /**
+   * @param idleThrottle cruise speed, 0 (still) to 1 (warp)
+   * @param textureBase folder holding the textures
+   * @param options.follow steer the tunnel towards the mouse or finger (default false)
+   * @param options.followAngle how far it can turn, in radians (default 0.25)
+   */
+  constructor(idleThrottle = 0, textureBase = "./textures/", options = {}) {
+    /** Steer towards the pointer. Can be switched at any time. */
+    this.follow = options.follow ?? false;
+    this.followAngle = options.followAngle ?? 0.25;
+    this.pointer = { x: 0, y: 0 };
+    this.onPointerMove = (e) => {
+      this.pointer.x = (e.clientX / innerWidth) * 2 - 1;
+      this.pointer.y = (e.clientY / innerHeight) * 2 - 1;
+    };
+    addEventListener("pointermove", this.onPointerMove, { passive: true });
     __publicField(this, "group", new THREE.Group());
     /** 0..1; eased towards `throttleTarget`. */
     __publicField(this, "throttle", 0);
@@ -352,6 +367,11 @@ class SpaceTravel {
   }
   update(dt) {
     const ease = (f) => 1 - Math.pow(1 - f, dt * 60);
+    // Follow: ease the tunnel towards the pointer, or back to centre when off.
+    const a = this.follow ? this.followAngle : 0;
+    const r = this.group.rotation;
+    r.y += (-this.pointer.x * a - r.y) * ease(0.04);
+    r.x += (-this.pointer.y * a - r.x) * ease(0.04);
     this.throttle += (this.throttleTarget - this.throttle) * ease(0.035);
     this.opacity += (1 - this.opacity) * ease(0.016);
     const t = this.throttle;
@@ -367,6 +387,7 @@ class SpaceTravel {
     }
   }
   dispose() {
+    removeEventListener("pointermove", this.onPointerMove);
     this.group.removeFromParent();
     this.disposables.forEach((d) => d.dispose());
   }
