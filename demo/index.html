@@ -82,7 +82,7 @@
   renderer.domElement.addEventListener('pointerdown', () => (space.throttleTarget = 1));
   addEventListener('pointerup', () => (space.throttleTarget = CRUISE));
   addEventListener('pointercancel', () => (space.throttleTarget = CRUISE));
-  addEventListener('keydown', (e) => { if (e.key === 'l') { light = !light; space.setLight(light); document.body.classList.toggle('light', light); renderer.setClearColor(light ? 0x8c95a8 : 0x000000); /* soft grey-blue, not glaring white */ } });
+  addEventListener('keydown', (e) => { if (e.key === 'l') { light = !light; space.setLight(light); document.body.classList.toggle('light', light); renderer.setClearColor(light ? 0xd3d8e0 : 0x000000); /* soft grey-blue, not glaring white */ } });
   const clock = new THREE.Clock();
   renderer.setAnimationLoop(() => { space.update(Math.min(clock.getDelta(), 0.1)); renderer.render(scene, camera); });
 </script>
