@@ -2,7 +2,7 @@
 
 A "lightspeed" space backdrop for three.js: stretched star quads plus three scrolling nebula layers in a horn-shaped tunnel. Hold the pointer to warp.
 
-Work in progress, changing a lot. Demo: open `demo/index.html` through a local server (e.g. `npx serve .`, then `/demo/`).
+Work in progress, changing a lot. Demo: open `demo/index.html` through a local server : `npm start`, then http://localhost:3000/demo/.
 
 ```js
 import { SpaceTravel } from './space-travel.js';

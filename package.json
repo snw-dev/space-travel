@@ -1,0 +1,12 @@
+{
+  "name": "space-travel",
+  "version": "0.1.0",
+  "description": "A lightspeed space backdrop for three.js. Hold the pointer to warp.",
+  "type": "module",
+  "main": "space-travel.js",
+  "peerDependencies": { "three": ">=0.150.0" },
+  "homepage": "https://snw.com.au/demos",
+  "author": "SNW Labs (https://snw.com.au)",
+  "license": "MIT",
+  "scripts": { "start": "npx --yes serve . -l 3000" }
+}
